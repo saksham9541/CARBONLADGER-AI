@@ -63,6 +63,8 @@ test_storage_extraction/
 backend/test_storage_extraction/
 test_storage_ledger/
 backend/test_storage_ledger/
+test_storage_phase6/
+backend/test_storage_phase6/
 *.db
 *.sqlite
 *.sqlite3

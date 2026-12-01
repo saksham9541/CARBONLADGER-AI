@@ -63,6 +63,7 @@ from app.schemas.ledger import (
     PaginatedActivityResponse,
     ParsedLocatorDetail,
 )
+from app.services.calculation_engine import mark_calculations_stale_for_activity
 from app.services.duplicate_detector import apply_duplicate_detection
 from app.services.normalization import (
     DensityContext,
@@ -200,6 +201,8 @@ def _to_ledger_item(record: ActivityRecord) -> ActivityLedgerItemResponse:
         extraction_job_id=record.job_id,
         activity_type=record.activity_type or record.evidence_type,
         evidence_type=record.evidence_type,
+        scope=record.scope,
+        geography=record.geography,
         supplier_name=record.supplier_name,
         invoice_number=record.invoice_number,
         original_quantity=record.raw_value,
@@ -423,6 +426,8 @@ def create_activity_record(
         evidence_reference=locator_str if locator_str != LOCATOR_UNAVAILABLE else "Missing source locator",
         evidence_type=payload.activity_type,
         activity_type=payload.activity_type,
+        scope=payload.scope,
+        geography=payload.geography,
         supplier_name=payload.supplier_name,
         invoice_number=payload.invoice_number,
         source_locator=locator_str,
@@ -758,6 +763,14 @@ def update_activity_record(
         record.activity_type = payload.activity_type
         changed_fields.append("activity_type")
 
+    if payload.scope is not None:
+        record.scope = payload.scope
+        changed_fields.append("scope")
+
+    if payload.geography is not None:
+        record.geography = payload.geography
+        changed_fields.append("geography")
+
     if payload.date_start is not None:
         record.raw_date_start = payload.date_start
         changed_fields.append("date_start")
@@ -889,6 +902,14 @@ def update_activity_record(
         new_values={**new_snapshot, "reason": payload.reason},
     )
     db.add(audit)
+
+    # Mark any historical calculations referencing this modified activity as stale
+    mark_calculations_stale_for_activity(
+        db,
+        record.id,
+        reason=f"Activity record corrected (rev {int(max_rev) + 1}): {payload.reason}",
+    )
+
     db.commit()
 
     return _to_ledger_item(_get_record_with_rbac(db, record.id, current_user, ALL_ROLES))
@@ -1049,6 +1070,13 @@ def verify_activity_record(
         new_values=_snapshot_record_state(record),
     )
     db.add(audit)
+
+    mark_calculations_stale_for_activity(
+        db,
+        record.id,
+        reason="Activity verification status updated; recalculate period emissions.",
+    )
+
     db.commit()
 
     return _to_ledger_item(_get_record_with_rbac(db, record.id, current_user, ALL_ROLES))

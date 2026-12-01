@@ -156,6 +156,8 @@ class ActivityRecord(Base):
     )  # Human-friendly ref e.g. "Page 2" or "Supplier Declarations!D2"
     evidence_type: Mapped[str] = mapped_column(String(50), nullable=False)  # electricity | diesel | supplier_declaration | voice_note_explanation
     activity_type: Mapped[Optional[str]] = mapped_column(String(100), nullable=True, index=True)
+    scope: Mapped[Optional[str]] = mapped_column(String(20), nullable=True)
+    geography: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
     supplier_name: Mapped[Optional[str]] = mapped_column(String(255), nullable=True, index=True)
     invoice_number: Mapped[Optional[str]] = mapped_column(String(100), nullable=True, index=True)
     source_locator: Mapped[Optional[str]] = mapped_column(String(500), nullable=True)
@@ -208,6 +210,16 @@ class ActivityRecord(Base):
         JSONB().with_variant(JSON(), "sqlite"), nullable=True
     )
     notes: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+
+    # Phase 6: Authorized manual factor selection (when disambiguating multiple valid factors)
+    manual_factor_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("emission_factors.id", ondelete="SET NULL"), nullable=True
+    )
+    manual_factor_set_by: Mapped[Optional[uuid.UUID]] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("user_profiles.id", ondelete="SET NULL"), nullable=True
+    )
+    manual_factor_reason: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    manual_factor_selected_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
 
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), default=utc_now, nullable=False

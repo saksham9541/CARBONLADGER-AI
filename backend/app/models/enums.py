@@ -137,3 +137,43 @@ class ConversionStatus(str, enum.Enum):
     SUCCESS = "success"
     IDENTITY = "identity"
     REJECTED = "rejected"
+
+
+class FactorSetStatus(str, enum.Enum):
+    DRAFT = "draft"
+    VALIDATED = "validated"
+    APPROVED = "approved"
+    ARCHIVED = "archived"
+
+
+class FactorOwnershipScope(str, enum.Enum):
+    ORGANIZATION = "organization"
+    PUBLIC_SHARED = "public_shared"
+
+
+class FactorMatchOutcome(str, enum.Enum):
+    MATCHED = "MATCHED"
+    MISSING_FACTOR = "MISSING_FACTOR"
+    AMBIGUOUS_FACTOR = "AMBIGUOUS_FACTOR"
+    INCOMPATIBLE_UNIT = "INCOMPATIBLE_UNIT"
+    EXPIRED_FACTOR = "EXPIRED_FACTOR"
+    UNAPPROVED_FACTOR = "UNAPPROVED_FACTOR"
+
+
+class CalculationRunStatus(str, enum.Enum):
+    RUNNING = "running"
+    COMPLETED = "completed"
+    COMPLETED_WITH_WARNINGS = "completed_with_warnings"
+    FAILED = "failed"
+    STALE = "stale"
+
+
+class CalculationResultStatus(str, enum.Enum):
+    CALCULATED = "CALCULATED"
+    MISSING_FACTOR = "MISSING_FACTOR"
+    AMBIGUOUS_FACTOR = "AMBIGUOUS_FACTOR"
+    INCOMPATIBLE_UNIT = "INCOMPATIBLE_UNIT"
+    EXPIRED_FACTOR = "EXPIRED_FACTOR"
+    UNAPPROVED_FACTOR = "UNAPPROVED_FACTOR"
+    UNVERIFIED_ACTIVITY = "UNVERIFIED_ACTIVITY"
+    ERROR = "ERROR"

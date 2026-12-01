@@ -77,6 +77,8 @@ class ActivityCreateRequest(BaseModel):
     reporting_period_id: Optional[UUID] = None
     facility_id: Optional[UUID] = None
     activity_type: str = Field(..., min_length=2, max_length=100)
+    scope: Optional[str] = Field(None, max_length=20)
+    geography: Optional[str] = Field(None, max_length=100)
     original_quantity: Decimal = Field(..., description="Measured or extracted non-negative quantity")
     original_unit: str = Field(..., min_length=1, max_length=50)
     target_unit: Optional[str] = Field(None, max_length=50)
@@ -118,6 +120,8 @@ class ActivityUpdateRequest(BaseModel):
     density_verified: bool = False
     material_name: Optional[str] = Field(None, max_length=100)
     activity_type: Optional[str] = Field(None, min_length=2, max_length=100)
+    scope: Optional[str] = Field(None, max_length=20)
+    geography: Optional[str] = Field(None, max_length=100)
     date_start: Optional[date] = None
     date_end: Optional[date] = None
     supplier_name: Optional[str] = Field(None, max_length=255)
@@ -165,6 +169,8 @@ class ActivityLedgerItemResponse(BaseModel):
     extraction_job_id: Optional[UUID] = None
     activity_type: str
     evidence_type: str
+    scope: Optional[str] = None
+    geography: Optional[str] = None
     supplier_name: Optional[str] = None
     invoice_number: Optional[str] = None
 
