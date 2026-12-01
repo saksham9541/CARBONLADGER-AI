@@ -20,7 +20,7 @@ from app.models.enums import EvidenceFileType, ExtractionJobStatus
 class ActivityRecordResponse(BaseModel):
     id: UUID
     org_id: UUID
-    period_id: UUID
+    period_id: Optional[UUID] = None
     file_id: Optional[UUID] = None
     facility_id: Optional[UUID] = None
     job_id: Optional[UUID] = None
@@ -71,6 +71,8 @@ class EvidenceFileResponse(BaseModel):
     uploaded_at: datetime
     is_deleted: bool
     latest_job_status: Optional[str] = None
+    duplicate_file_ids: List[UUID] = Field(default_factory=list)
+    has_duplicate_hash_warning: bool = False
 
     model_config = ConfigDict(from_attributes=True, protected_namespaces=())
 

@@ -59,6 +59,10 @@ docker-compose.override.yml
 backend/uploads/
 test_storage_evidence/
 backend/test_storage_evidence/
+test_storage_extraction/
+backend/test_storage_extraction/
+test_storage_ledger/
+backend/test_storage_ledger/
 *.db
 *.sqlite
 *.sqlite3

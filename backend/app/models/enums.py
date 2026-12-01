@@ -103,3 +103,37 @@ class ReportStatus(str, enum.Enum):
 class ApprovalDecision(str, enum.Enum):
     APPROVED = "approved"
     REJECTED = "rejected"
+
+
+class VerificationStatus(str, enum.Enum):
+    UNVERIFIED = "unverified"
+    NEEDS_REVIEW = "needs_review"
+    VERIFIED = "verified"
+    REJECTED = "rejected"
+
+
+class ExtractionSourceStatus(str, enum.Enum):
+    EXTRACTED = "extracted"
+    MANUAL = "manual"
+    NEEDS_REVIEW = "needs_review"
+    FAILED = "failed"
+    UNAVAILABLE = "unavailable"
+
+
+class SourceLocatorStatus(str, enum.Enum):
+    PRESENT = "present"
+    PARTIAL = "partial"
+    MISSING = "missing"
+
+
+class DuplicateReviewStatus(str, enum.Enum):
+    NONE = "none"
+    WARNING = "warning"
+    CONFIRMED_NOT_DUPLICATE = "confirmed_not_duplicate"
+    CONFIRMED_DUPLICATE = "confirmed_duplicate"
+
+
+class ConversionStatus(str, enum.Enum):
+    SUCCESS = "success"
+    IDENTITY = "identity"
+    REJECTED = "rejected"

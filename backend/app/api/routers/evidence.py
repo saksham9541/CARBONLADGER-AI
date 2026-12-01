@@ -160,6 +160,17 @@ async def upload_evidence_file(
         content=content,
     )
 
+    # 5.5 Detect SHA-256 duplicate files already uploaded in this organization (warn, never discard)
+    existing_dup_ids = list(
+        db.execute(
+            select(EvidenceFile.id).where(
+                EvidenceFile.org_id == org_id,
+                EvidenceFile.file_hash == validated_meta.file_hash,
+                EvidenceFile.is_deleted == False,  # noqa: E712
+            )
+        ).scalars().all()
+    )
+
     # 6. Insert EvidenceFile row
     evidence_file = EvidenceFile(
         id=file_id,
@@ -183,6 +194,8 @@ async def upload_evidence_file(
 
     file_resp = EvidenceFileResponse.model_validate(evidence_file)
     file_resp.latest_job_status = job.status
+    file_resp.duplicate_file_ids = existing_dup_ids
+    file_resp.has_duplicate_hash_warning = len(existing_dup_ids) > 0
     job_resp = ExtractionJobResponse.model_validate(job)
 
     return EvidenceDetailResponse(file=file_resp, latest_job=job_resp)
