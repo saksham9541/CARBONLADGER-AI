@@ -18,6 +18,7 @@ import {
   X,
 } from 'lucide-react'
 import { api, getAuthToken, setAuthToken } from '@/lib/api'
+import { useWorkspace } from '@/contexts/WorkspaceContext'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -51,11 +52,24 @@ function VerificationBadge({ status }: { status: string }) {
 }
 
 export function SourceLedger() {
+  const { selectedOrgId: wsOrgId, selectedPeriodId: wsPeriodId, token: wsToken, canWrite } = useWorkspace()
+
   // Auth / Tenant Selection
   const [tokenInput, setTokenInput] = useState<string>(getAuthToken() || '')
   const [authRequired, setAuthRequired] = useState<boolean>(false)
   const [organizations, setOrganizations] = useState<OrganizationItem[]>([])
-  const [selectedOrgId, setSelectedOrgId] = useState<string>('')
+  const [selectedOrgId, setSelectedOrgId] = useState<string>(wsOrgId || '')
+
+  useEffect(() => {
+    if (wsOrgId) setSelectedOrgId(wsOrgId)
+  }, [wsOrgId])
+
+  useEffect(() => {
+    if (wsToken !== null) {
+      setTokenInput(wsToken)
+      setAuthRequired(false)
+    }
+  }, [wsToken])
 
   // Filters & Pagination
   const [search, setSearch] = useState<string>('')
@@ -115,6 +129,7 @@ export function SourceLedger() {
     params.set('sort_by', sortBy)
     params.set('sort_order', sortOrder)
     if (selectedOrgId) params.set('organization_id', selectedOrgId)
+    if (wsPeriodId) params.set('reporting_period_id', wsPeriodId)
     if (search.trim()) params.set('search', search.trim())
     if (activityTypeFilter) params.set('activity_type', activityTypeFilter)
     if (verificationFilter) params.set('verification_status', verificationFilter)
@@ -135,7 +150,7 @@ export function SourceLedger() {
     setAuthRequired(false)
     setLedger(res.data || null)
     setLoading(false)
-  }, [page, sortBy, sortOrder, selectedOrgId, search, activityTypeFilter, verificationFilter, duplicateOnly])
+  }, [page, sortBy, sortOrder, selectedOrgId, wsPeriodId, search, activityTypeFilter, verificationFilter, duplicateOnly])
 
   useEffect(() => {
     fetchOrganizations()
@@ -486,7 +501,7 @@ export function SourceLedger() {
               <p className="text-sm text-red-600 font-medium">{error}</p>
               <Button variant="outline" size="sm" onClick={fetchLedger}>Retry</Button>
             </div>
-          ) : !ledger || ledger.items.length === 0 ? (
+          ) : !ledger || !Array.isArray(ledger.items) || ledger.items.length === 0 ? (
             <div className="p-12 text-center space-y-2">
               <FileSearch className="h-8 w-8 mx-auto text-muted-foreground" />
               <p className="font-medium text-sm">No activity records match your current filters</p>
@@ -649,7 +664,7 @@ export function SourceLedger() {
                               <Lock className="h-3.5 w-3.5 mr-1" />
                               Locked
                             </Button>
-                          ) : (
+                          ) : canWrite ? (
                             <>
                               <Button
                                 variant="outline"
@@ -668,6 +683,8 @@ export function SourceLedger() {
                                 {verifyingId === item.id ? '...' : 'Verify'}
                               </Button>
                             </>
+                          ) : (
+                            <Badge variant="outline">Read Only</Badge>
                           )}
                         </td>
                       </tr>

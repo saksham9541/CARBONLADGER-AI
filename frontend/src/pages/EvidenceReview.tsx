@@ -1,29 +1,31 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
 import {
   AlertOctagon,
   AlertTriangle,
+  BookOpen,
   CheckCircle2,
   FileWarning,
-  KeyRound,
   RefreshCw,
   RotateCcw,
   Search,
   ShieldAlert,
   SlidersHorizontal,
-  X,
+  Upload,
 } from 'lucide-react'
-import { api, getAuthToken, setAuthToken } from '@/lib/api'
+import { Link } from 'react-router-dom'
+import { useToast } from '@/contexts/ToastContext'
+import { useWorkspace } from '@/contexts/WorkspaceContext'
+import { useGapDetail, usePeriodGaps, useScanGapsMutation } from '@/hooks/useCarbonQueries'
+import { api, apiOrThrow } from '@/lib/api'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import type { OrganizationItem } from '@/types/ledger'
-import type { ReportingPeriodItem } from '@/types/factorsAndCalculations'
-import type {
-  CoverageBucket,
-  EvidenceGap,
-  EvidenceGapDetail,
-  GapSummaryResponse,
-} from '@/types/workflow'
+import { ResponsiveTable } from '@/components/ui/data-table'
+import { Dialog } from '@/components/ui/dialog'
+import { AuthRequiredBanner, EmptyState, ErrorState } from '@/components/ui/empty-state'
+import { TableSkeleton } from '@/components/ui/skeleton'
+import type { CoverageBucket, EvidenceGap, EvidenceGapDetail } from '@/types/workflow'
 
 function SeverityBadge({ severity }: { severity: string }) {
   switch (severity) {
@@ -64,611 +66,511 @@ function GapStatusBadge({ status }: { status: string }) {
 function bucketStyle(bucket: CoverageBucket): string {
   switch (bucket.status) {
     case 'COVERED':
-      return 'border-green-200 bg-green-50 text-green-900'
+      return 'border-emerald-200 bg-emerald-50 text-emerald-950 dark:border-emerald-900 dark:bg-emerald-950/30 dark:text-emerald-200'
     case 'COVERED_ZERO_CONSUMPTION':
-      return 'border-teal-200 bg-teal-50 text-teal-900'
+      return 'border-teal-200 bg-teal-50 text-teal-950 dark:border-teal-900 dark:bg-teal-950/30 dark:text-teal-200'
     case 'NOT_APPLICABLE':
       return 'border-border bg-muted/40 text-muted-foreground'
     case 'UNVERIFIED_EVIDENCE':
-      return 'border-amber-200 bg-amber-50 text-amber-900'
+      return 'border-amber-200 bg-amber-50 text-amber-950 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-200'
     default:
-      return 'border-red-200 bg-red-50 text-red-900'
+      return 'border-red-200 bg-red-50 text-red-950 dark:border-red-900 dark:bg-red-950/30 dark:text-red-200'
   }
 }
 
 export function EvidenceReview() {
-  const [tokenInput, setTokenInput] = useState<string>(getAuthToken() || '')
-  const [authRequired, setAuthRequired] = useState<boolean>(false)
-  const [organizations, setOrganizations] = useState<OrganizationItem[]>([])
-  const [selectedOrgId, setSelectedOrgId] = useState<string>('')
-  const [periods, setPeriods] = useState<ReportingPeriodItem[]>([])
-  const [selectedPeriodId, setSelectedPeriodId] = useState<string>('')
+  const qc = useQueryClient()
+  const toast = useToast()
+  const {
+    isAuthenticated,
+    openAuthModal,
+    organizations,
+    selectedOrgId,
+    setSelectedOrgId,
+    periods,
+    selectedPeriodId,
+    setSelectedPeriodId,
+    canWrite,
+    canAudit,
+    globalSearch,
+  } = useWorkspace()
 
-  const [summary, setSummary] = useState<GapSummaryResponse | null>(null)
-  const [loading, setLoading] = useState<boolean>(true)
-  const [scanning, setScanning] = useState<boolean>(false)
-  const [banner, setBanner] = useState<{ type: 'success' | 'error'; text: string } | null>(null)
-
-  // Filters
   const [severityFilter, setSeverityFilter] = useState<string>('ALL')
   const [statusFilter, setStatusFilter] = useState<string>('ALL')
   const [searchText, setSearchText] = useState<string>('')
 
-  // Detail & resolution modal
-  const [selectedGap, setSelectedGap] = useState<EvidenceGapDetail | null>(null)
+  const [selectedGapId, setSelectedGapId] = useState<string | null>(null)
   const [resolutionType, setResolutionType] = useState<string>('FIXED_IN_LEDGER')
   const [resolutionNote, setResolutionNote] = useState<string>('')
   const [reopenReason, setReopenReason] = useState<string>('')
-  const [submittingAction, setSubmittingAction] = useState<boolean>(false)
 
-  // Coverage config modal
   const [coverageModalOpen, setCoverageModalOpen] = useState<boolean>(false)
   const [covFrequency, setCovFrequency] = useState<string>('monthly')
   const [covNaMonths, setCovNaMonths] = useState<string>('')
 
-  const loadOrganizations = useCallback(async () => {
-    setLoading(true)
-    const res = await api.get<OrganizationItem[]>('/organizations')
-    if (res.status === 401) {
-      setAuthRequired(true)
-      setLoading(false)
-      return
-    }
-    setAuthRequired(false)
-    if (res.data && res.data.length > 0) {
-      setOrganizations(res.data)
-      if (!selectedOrgId) {
-        setSelectedOrgId(res.data[0].id)
-      }
-    }
-    setLoading(false)
-  }, [selectedOrgId])
+  const gapsQuery = usePeriodGaps(selectedPeriodId, severityFilter, statusFilter)
+  const gapDetailQuery = useGapDetail(selectedGapId)
+  const scanMutation = useScanGapsMutation(selectedPeriodId)
 
-  const loadPeriods = useCallback(async (orgId: string) => {
-    if (!orgId) return
-    const res = await api.get<ReportingPeriodItem[]>(`/organizations/${orgId}/reporting-periods`)
-    if (res.data) {
-      setPeriods(res.data)
-      if (res.data.length > 0 && !selectedPeriodId) {
-        setSelectedPeriodId(res.data[0].id)
-      }
-    }
-  }, [selectedPeriodId])
-
-  const loadGaps = useCallback(async () => {
-    if (!selectedPeriodId) return
-    setLoading(true)
-    const params = new URLSearchParams()
-    if (severityFilter !== 'ALL') params.set('severity', severityFilter)
-    if (statusFilter !== 'ALL') params.set('status', statusFilter)
-    const qs = params.toString() ? `?${params.toString()}` : ''
-    const res = await api.get<GapSummaryResponse>(`/reporting-periods/${selectedPeriodId}/gaps${qs}`)
-    if (res.status === 401) {
-      setAuthRequired(true)
-    } else if (res.data) {
-      setSummary(res.data)
-      setCovFrequency(res.data.coverage.frequency || 'monthly')
-    } else if (res.error) {
-      setBanner({ type: 'error', text: res.error })
-    }
-    setLoading(false)
-  }, [selectedPeriodId, severityFilter, statusFilter])
+  const summary = gapsQuery.data ?? null
 
   useEffect(() => {
-    loadOrganizations()
-  }, [loadOrganizations])
-
-  useEffect(() => {
-    if (selectedOrgId) loadPeriods(selectedOrgId)
-  }, [selectedOrgId, loadPeriods])
-
-  useEffect(() => {
-    if (selectedPeriodId) loadGaps()
-  }, [selectedPeriodId, loadGaps])
-
-  const handleSaveToken = () => {
-    setAuthToken(tokenInput)
-    setAuthRequired(false)
-    loadOrganizations()
-  }
-
-  const handleScanGaps = async () => {
-    if (!selectedPeriodId) return
-    setScanning(true)
-    setBanner(null)
-    const res = await api.post<GapSummaryResponse>(`/reporting-periods/${selectedPeriodId}/gaps/scan`, {})
-    setScanning(false)
-    if (res.data) {
-      setSummary(res.data)
-      setBanner({
-        type: 'success',
-        text: `Gap scan completed: ${res.data.open_critical_count} critical, ${res.data.unresolved_high_count} high, ${res.data.open_warning_count} warnings.`,
-      })
-    } else {
-      setBanner({ type: 'error', text: res.error || 'Failed to scan reporting period gaps' })
+    if (summary?.coverage.frequency) {
+      setCovFrequency(summary.coverage.frequency)
     }
-  }
+  }, [summary?.coverage.frequency])
 
-  const openGapDetail = async (gap: EvidenceGap) => {
-    const res = await api.get<EvidenceGapDetail>(`/evidence-gaps/${gap.id}`)
-    if (res.data) {
-      setSelectedGap(res.data)
-      setResolutionType('FIXED_IN_LEDGER')
+  const resolveMutation = useMutation({
+    mutationFn: () =>
+      apiOrThrow(
+        api.post<EvidenceGapDetail>(`/api/evidence-gaps/${selectedGapId}/resolve`, {
+          resolution_type: resolutionType,
+          resolution_note: resolutionNote.trim(),
+        }),
+      ),
+    onSuccess: (updated) => {
+      toast.success('Gap resolution saved', `Gap marked as ${updated.status}.`)
       setResolutionNote('')
+      qc.invalidateQueries({ queryKey: ['gaps'] })
+      qc.invalidateQueries({ queryKey: ['gap-detail', selectedGapId] })
+      qc.invalidateQueries({ queryKey: ['worksheet-approval'] })
+    },
+    onError: (err) => toast.error('Resolution blocked', (err as Error).message),
+  })
+
+  const reopenMutation = useMutation({
+    mutationFn: () =>
+      apiOrThrow(
+        api.post<EvidenceGapDetail>(`/api/evidence-gaps/${selectedGapId}/reopen`, {
+          reason: reopenReason.trim(),
+        }),
+      ),
+    onSuccess: () => {
+      toast.warning('Gap reopened', 'Audit history recorded and active submissions marked stale.')
       setReopenReason('')
-    } else {
-      setBanner({ type: 'error', text: res.error || 'Failed to load gap detail' })
-    }
-  }
+      qc.invalidateQueries({ queryKey: ['gaps'] })
+      qc.invalidateQueries({ queryKey: ['gap-detail', selectedGapId] })
+      qc.invalidateQueries({ queryKey: ['worksheet-approval'] })
+    },
+    onError: (err) => toast.error('Reopen failed', (err as Error).message),
+  })
 
-  const handleResolveGap = async () => {
-    if (!selectedGap || !resolutionNote.trim()) return
-    setSubmittingAction(true)
-    const res = await api.post<EvidenceGapDetail>(`/evidence-gaps/${selectedGap.id}/resolve`, {
-      resolution_type: resolutionType,
-      resolution_note: resolutionNote.trim(),
-    })
-    setSubmittingAction(false)
-    if (res.data) {
-      setSelectedGap(res.data)
-      setResolutionNote('')
-      setBanner({ type: 'success', text: `Gap updated to ${res.data.status}.` })
-      loadGaps()
-    } else {
-      setBanner({ type: 'error', text: res.error || 'Failed to resolve gap' })
-    }
-  }
-
-  const handleReopenGap = async () => {
-    if (!selectedGap || !reopenReason.trim()) return
-    setSubmittingAction(true)
-    const res = await api.post<EvidenceGapDetail>(`/evidence-gaps/${selectedGap.id}/reopen`, {
-      reason: reopenReason.trim(),
-    })
-    setSubmittingAction(false)
-    if (res.data) {
-      setSelectedGap(res.data)
-      setReopenReason('')
-      setBanner({ type: 'success', text: 'Gap reopened and audit history recorded.' })
-      loadGaps()
-    } else {
-      setBanner({ type: 'error', text: res.error || 'Failed to reopen gap' })
-    }
-  }
-
-  const handleSaveCoverageConfig = async () => {
-    if (!selectedOrgId || !selectedPeriodId) return
-    const naList = covNaMonths
-      .split(',')
-      .map((s) => s.trim())
-      .filter(Boolean)
-    const res = await api.patch(`/organizations/${selectedOrgId}/reporting-periods/${selectedPeriodId}`, {
-      coverage_config: {
-        frequency: covFrequency,
-        not_applicable_months: naList,
-      },
-    })
-    if (res.error) {
-      setBanner({ type: 'error', text: res.error })
-    } else {
+  const saveCoverageMutation = useMutation({
+    mutationFn: () =>
+      apiOrThrow(
+        api.patch(`/api/organizations/${selectedOrgId}/reporting-periods/${selectedPeriodId}`, {
+          coverage_config: {
+            frequency: covFrequency,
+            not_applicable_months: covNaMonths
+              .split(',')
+              .map((s) => s.trim())
+              .filter(Boolean),
+          },
+        }),
+      ),
+    onSuccess: () => {
+      toast.success('Coverage rules updated', 'Run Gap Scan to refresh completeness checks.')
       setCoverageModalOpen(false)
-      setBanner({ type: 'success', text: 'Coverage settings updated. Run Gap Scan to refresh checks.' })
-      loadGaps()
-    }
-  }
+      qc.invalidateQueries({ queryKey: ['gaps', selectedPeriodId] })
+      qc.invalidateQueries({ queryKey: ['coverage', selectedPeriodId] })
+    },
+    onError: (err) => toast.error('Update failed', (err as Error).message),
+  })
 
-  const filteredGaps = (summary?.gaps || []).filter((g) => {
-    if (!searchText.trim()) return true
-    const q = searchText.toLowerCase()
+  const activeQueryText = (searchText || globalSearch).trim().toLowerCase()
+  const filteredGaps = (summary?.gaps ?? []).filter((g: EvidenceGap) => {
+    if (!activeQueryText) return true
     return (
-      g.title.toLowerCase().includes(q) ||
-      g.issue_type.toLowerCase().includes(q) ||
-      g.description.toLowerCase().includes(q)
+      g.title.toLowerCase().includes(activeQueryText) ||
+      g.issue_type.toLowerCase().includes(activeQueryText) ||
+      g.description.toLowerCase().includes(activeQueryText)
     )
   })
 
+  const detailGap = gapDetailQuery.data ?? null
+
   return (
     <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+      <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
         <div>
-          <h1 className="text-2xl font-bold tracking-tight">Evidence Gap & Exception Review</h1>
+          <h1 className="text-2xl font-bold tracking-tight">Evidence Gaps & Completeness</h1>
           <p className="text-sm text-muted-foreground">
-            Deterministic completeness verification, provenance audit, and gap resolution tracking prior to sign-off.
+            Deterministic completeness verification, documented exception governance, and resolution tracking. Never hides unresolved defects.
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Button variant="outline" size="sm" onClick={() => setCoverageModalOpen(true)} disabled={!selectedPeriodId}>
-            <SlidersHorizontal className="mr-1.5 h-4 w-4" />
-            Coverage Rules
-          </Button>
-          <Button size="sm" onClick={handleScanGaps} disabled={scanning || !selectedPeriodId}>
-            <RefreshCw className={`mr-1.5 h-4 w-4 ${scanning ? 'animate-spin' : ''}`} />
-            {scanning ? 'Scanning…' : 'Run Gap Scan'}
-          </Button>
-        </div>
+        {isAuthenticated && (
+          <div className="flex flex-wrap items-center gap-2">
+            {canWrite && (
+              <Button variant="outline" size="sm" onClick={() => setCoverageModalOpen(true)} disabled={!selectedPeriodId}>
+                <SlidersHorizontal className="mr-1.5 h-3.5 w-3.5" /> Coverage Rules
+              </Button>
+            )}
+            <Button
+              size="sm"
+              disabled={!selectedPeriodId || scanMutation.isPending}
+              onClick={() =>
+                scanMutation.mutate(undefined, {
+                  onSuccess: (res) =>
+                    toast.success(
+                      'Gap scan complete',
+                      `${res.open_critical_count} critical · ${res.unresolved_high_count} high · ${res.open_warning_count} warnings`,
+                    ),
+                  onError: (err) => toast.error('Scan failed', (err as Error).message),
+                })
+              }
+            >
+              <RefreshCw className={`mr-1.5 h-3.5 w-3.5 ${scanMutation.isPending ? 'animate-spin' : ''}`} />
+              {scanMutation.isPending ? 'Scanning…' : 'Run Gap Scan'}
+            </Button>
+          </div>
+        )}
       </div>
 
-      {/* Auth prompt if 401 */}
-      {authRequired && (
-        <Card className="border-amber-300 bg-amber-50/70">
-          <CardHeader className="pb-2">
-            <CardTitle className="flex items-center gap-2 text-base">
-              <KeyRound className="h-4 w-4" /> Authentication Token Required
-            </CardTitle>
-            <CardDescription>
-              Paste a valid Supabase/API Bearer JWT to inspect organization evidence gaps.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="flex gap-2">
-            <input
-              type="password"
-              value={tokenInput}
-              onChange={(e) => setTokenInput(e.target.value)}
-              placeholder="Bearer token…"
-              className="flex-1 rounded-md border bg-background px-3 py-1.5 text-sm"
-            />
-            <Button size="sm" onClick={handleSaveToken}>Save Token</Button>
-          </CardContent>
-        </Card>
-      )}
+      {!isAuthenticated && <AuthRequiredBanner onOpenAuth={openAuthModal} />}
 
-      {/* Status banner */}
-      {banner && (
-        <div
-          className={`flex items-center justify-between rounded-lg border px-4 py-3 text-sm ${
-            banner.type === 'success'
-              ? 'border-green-300 bg-green-50 text-green-900'
-              : 'border-red-300 bg-red-50 text-red-900'
-          }`}
-        >
-          <span>{banner.text}</span>
-          <button onClick={() => setBanner(null)} className="ml-4 opacity-70 hover:opacity-100">
-            <X className="h-4 w-4" />
-          </button>
-        </div>
-      )}
-
-      {/* Selectors */}
-      <Card>
-        <CardContent className="flex flex-wrap items-end gap-4 pt-6">
-          <div className="min-w-[220px]">
-            <label className="mb-1 block text-xs font-medium text-muted-foreground">Organization</label>
-            <select
-              value={selectedOrgId}
-              onChange={(e) => {
-                setSelectedOrgId(e.target.value)
-                setSelectedPeriodId('')
-              }}
-              className="w-full rounded-md border bg-background px-3 py-2 text-sm"
-            >
-              {organizations.map((org) => (
-                <option key={org.id} value={org.id}>{org.name}</option>
-              ))}
-            </select>
-          </div>
-
-          <div className="min-w-[240px]">
-            <label className="mb-1 block text-xs font-medium text-muted-foreground">Reporting Period</label>
-            <select
-              value={selectedPeriodId}
-              onChange={(e) => setSelectedPeriodId(e.target.value)}
-              className="w-full rounded-md border bg-background px-3 py-2 text-sm"
-            >
-              {periods.map((p) => (
-                <option key={p.id} value={p.id}>{p.name} ({p.start_date} – {p.end_date})</option>
-              ))}
-            </select>
-          </div>
-
-          <div className="min-w-[160px]">
-            <label className="mb-1 block text-xs font-medium text-muted-foreground">Severity</label>
-            <select
-              value={severityFilter}
-              onChange={(e) => setSeverityFilter(e.target.value)}
-              className="w-full rounded-md border bg-background px-3 py-2 text-sm"
-            >
-              <option value="ALL">All Severities</option>
-              <option value="CRITICAL">CRITICAL (Blocking)</option>
-              <option value="HIGH">HIGH (Blocking unless Exception)</option>
-              <option value="WARNING">WARNING</option>
-            </select>
-          </div>
-
-          <div className="min-w-[170px]">
-            <label className="mb-1 block text-xs font-medium text-muted-foreground">Status</label>
-            <select
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
-              className="w-full rounded-md border bg-background px-3 py-2 text-sm"
-            >
-              <option value="ALL">All Statuses</option>
-              <option value="OPEN">OPEN</option>
-              <option value="REOPENED">REOPENED</option>
-              <option value="DOCUMENTED_EXCEPTION">DOCUMENTED EXCEPTION</option>
-              <option value="RESOLVED">RESOLVED</option>
-            </select>
-          </div>
-
-          <div className="relative flex-1 min-w-[200px]">
-            <Search className="absolute left-3 top-8 h-4 w-4 text-muted-foreground" />
-            <label className="mb-1 block text-xs font-medium text-muted-foreground">Search Issues</label>
-            <input
-              value={searchText}
-              onChange={(e) => setSearchText(e.target.value)}
-              placeholder="Filter by issue type, title, or detail…"
-              className="w-full rounded-md border bg-background pl-9 pr-3 py-2 text-sm"
-            />
-          </div>
-        </CardContent>
-      </Card>
-
-      {/* KPI Summary Cards */}
-      {summary && (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
-          <Card>
-            <CardHeader className="pb-2">
-              <CardDescription>Open Critical</CardDescription>
-              <CardTitle className="text-2xl text-red-600">{summary.open_critical_count}</CardTitle>
-            </CardHeader>
-            <CardContent className="text-xs text-muted-foreground">
-              Must be fixed (cannot waive)
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader className="pb-2">
-              <CardDescription>Unresolved High</CardDescription>
-              <CardTitle className="text-2xl text-amber-600">{summary.unresolved_high_count}</CardTitle>
-            </CardHeader>
-            <CardContent className="text-xs text-muted-foreground">
-              Resolve or document exception
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader className="pb-2">
-              <CardDescription>Warnings</CardDescription>
-              <CardTitle className="text-2xl">{summary.open_warning_count}</CardTitle>
-            </CardHeader>
-            <CardContent className="text-xs text-muted-foreground">
-              Advisory audit notes
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader className="pb-2">
-              <CardDescription>Resolved / Exceptions</CardDescription>
-              <CardTitle className="text-2xl text-green-700">
-                {summary.resolved_count + summary.documented_exception_count}
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="text-xs text-muted-foreground">
-              {summary.resolved_count} fixed • {summary.documented_exception_count} waived
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader className="pb-2">
-              <CardDescription>Period Coverage ({summary.coverage.frequency})</CardDescription>
-              <CardTitle className="text-2xl">{summary.coverage.coverage_pct}%</CardTitle>
-            </CardHeader>
-            <CardContent className="text-xs text-muted-foreground">
-              {summary.coverage.covered_buckets}/{summary.coverage.applicable_buckets} covered
-              {summary.coverage.zero_consumption_buckets > 0 && ` (${summary.coverage.zero_consumption_buckets} zero)`}
-            </CardContent>
-          </Card>
-        </div>
-      )}
-
-      {/* Period Coverage Visual Matrix */}
-      {summary && (
-        <Card>
-          <CardHeader className="pb-3">
-            <CardTitle className="text-base">Reporting Period Completeness Coverage</CardTitle>
-            <CardDescription>
-              Distinguishes verified evidence, verified zero-consumption records, unverified uploads, not-applicable intervals, and missing periods.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <div className="grid gap-2.5 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
-              {summary.coverage.buckets.map((b) => (
-                <div key={b.label} className={`rounded-lg border p-3 text-xs ${bucketStyle(b)}`}>
-                  <div className="font-semibold">{b.label}</div>
-                  <div className="mt-1 font-medium">{b.status.replace(/_/g, ' ')}</div>
-                  <div className="mt-1 opacity-80 line-clamp-2" title={b.note}>{b.note}</div>
-                </div>
-              ))}
-            </div>
-          </CardContent>
-        </Card>
-      )}
-
-      {/* Issues Table */}
-      <Card>
-        <CardHeader className="pb-3">
-          <div className="flex items-center justify-between">
-            <div>
-              <CardTitle className="flex items-center gap-2 text-base">
-                <ShieldAlert className="h-4 w-4 text-primary" /> Detected Evidence & Calculation Gaps
-              </CardTitle>
-              <CardDescription>
-                {summary
-                  ? summary.can_approve
-                    ? 'All blocking gates cleared — worksheet is eligible for approval submission.'
-                    : 'Approval blocked until CRITICAL gaps are resolved and HIGH gaps are resolved or documented.'
-                  : 'Select a reporting period and run a gap scan.'}
-              </CardDescription>
-            </div>
-          </div>
-        </CardHeader>
-        <CardContent>
-          {loading ? (
-            <div className="py-10 text-center text-sm text-muted-foreground">Loading evidence gaps…</div>
-          ) : filteredGaps.length === 0 ? (
-            <div className="flex flex-col items-center justify-center rounded-lg border border-dashed py-12 text-center">
-              <CheckCircle2 className="h-10 w-10 text-green-600/80 mb-2" />
-              <div className="font-medium">No matching gaps found</div>
-              <div className="text-xs text-muted-foreground mt-1">
-                Run Gap Scan to refresh checks against the latest evidence, ledger, and calculations.
-              </div>
-            </div>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-sm">
-                <thead>
-                  <tr className="border-b text-xs uppercase text-muted-foreground">
-                    <th className="py-2.5 pr-3">Severity</th>
-                    <th className="py-2.5 pr-3">Issue Type</th>
-                    <th className="py-2.5 pr-3">Summary & Recommendation</th>
-                    <th className="py-2.5 pr-3">Status</th>
-                    <th className="py-2.5 text-right">Actions</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y">
-                  {filteredGaps.map((gap) => (
-                    <tr key={gap.id} className="hover:bg-muted/30">
-                      <td className="py-3 pr-3 align-top whitespace-nowrap">
-                        <SeverityBadge severity={gap.severity} />
-                      </td>
-                      <td className="py-3 pr-3 align-top font-mono text-xs whitespace-nowrap">
-                        {gap.issue_type}
-                      </td>
-                      <td className="py-3 pr-3 align-top">
-                        <div className="font-medium">{gap.title}</div>
-                        <div className="text-xs text-muted-foreground mt-0.5">{gap.description}</div>
-                        <div className="text-xs text-primary/90 mt-1">
-                          Action: {gap.recommended_action}
-                        </div>
-                      </td>
-                      <td className="py-3 pr-3 align-top whitespace-nowrap">
-                        <GapStatusBadge status={gap.status} />
-                      </td>
-                      <td className="py-3 align-top text-right whitespace-nowrap">
-                        <Button variant="outline" size="sm" onClick={() => openGapDetail(gap)}>
-                          <FileWarning className="mr-1.5 h-3.5 w-3.5" />
-                          Inspect / Resolve
-                        </Button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </CardContent>
-      </Card>
-
-      {/* Gap Detail & Resolution Modal */}
-      {selectedGap && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-xl border bg-background p-6 shadow-xl space-y-5">
-            <div className="flex items-start justify-between gap-4">
-              <div>
-                <div className="flex items-center gap-2">
-                  <SeverityBadge severity={selectedGap.severity} />
-                  <GapStatusBadge status={selectedGap.status} />
-                  <span className="font-mono text-xs text-muted-foreground">{selectedGap.issue_type}</span>
-                </div>
-                <h2 className="mt-2 text-lg font-bold">{selectedGap.title}</h2>
-              </div>
-              <button onClick={() => setSelectedGap(null)} className="rounded p-1 hover:bg-muted">
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-
-            <div className="rounded-lg bg-muted/50 p-3.5 text-sm space-y-2">
-              <p>{selectedGap.description}</p>
-              <p className="text-xs text-primary font-medium">Recommended: {selectedGap.recommended_action}</p>
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-1 text-xs text-muted-foreground font-mono">
-                {selectedGap.affected_activity_id && <div>Activity: {selectedGap.affected_activity_id.slice(0, 8)}…</div>}
-                {selectedGap.affected_evidence_id && <div>Evidence: {selectedGap.affected_evidence_id.slice(0, 8)}…</div>}
-                {selectedGap.affected_calculation_id && <div>Calc: {selectedGap.affected_calculation_id.slice(0, 8)}…</div>}
-              </div>
-            </div>
-
-            {/* Resolve form if OPEN or REOPENED or DOCUMENTED_EXCEPTION */}
-            {selectedGap.status !== 'RESOLVED' ? (
-              <div className="space-y-3 rounded-lg border p-4">
-                <div className="text-sm font-semibold">Record Gap Resolution</div>
-                <div>
-                  <label className="mb-1 block text-xs font-medium text-muted-foreground">Resolution Type</label>
+      {isAuthenticated && (
+        <>
+          {/* Filter controls */}
+          <Card className="cl-card-shadow">
+            <CardContent className="flex flex-wrap items-end gap-3 pt-5">
+              {organizations.length > 0 && (
+                <div className="min-w-[180px]">
+                  <label className="mb-1 block text-xs font-medium text-muted-foreground">Organization</label>
                   <select
+                    value={selectedOrgId}
+                    onChange={(e) => setSelectedOrgId(e.target.value)}
+                    className="w-full rounded-md border bg-background px-2.5 py-1.5 text-xs"
+                  >
+                    {organizations.map((o) => (
+                      <option key={o.id} value={o.id}>{o.name}</option>
+                    ))}
+                  </select>
+                </div>
+              )}
+
+              <div className="min-w-[200px]">
+                <label className="mb-1 block text-xs font-medium text-muted-foreground">Reporting Period</label>
+                <select
+                  value={selectedPeriodId}
+                  onChange={(e) => setSelectedPeriodId(e.target.value)}
+                  className="w-full rounded-md border bg-background px-2.5 py-1.5 text-xs"
+                >
+                  {periods.map((p) => (
+                    <option key={p.id} value={p.id}>{p.name} ({p.start_date} – {p.end_date})</option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="min-w-[155px]">
+                <label className="mb-1 block text-xs font-medium text-muted-foreground">Severity</label>
+                <select
+                  value={severityFilter}
+                  onChange={(e) => setSeverityFilter(e.target.value)}
+                  className="w-full rounded-md border bg-background px-2.5 py-1.5 text-xs"
+                >
+                  <option value="ALL">All Severities</option>
+                  <option value="CRITICAL">CRITICAL (Blocking)</option>
+                  <option value="HIGH">HIGH (Blocking)</option>
+                  <option value="WARNING">WARNING</option>
+                </select>
+              </div>
+
+              <div className="min-w-[165px]">
+                <label className="mb-1 block text-xs font-medium text-muted-foreground">Status</label>
+                <select
+                  value={statusFilter}
+                  onChange={(e) => setStatusFilter(e.target.value)}
+                  className="w-full rounded-md border bg-background px-2.5 py-1.5 text-xs"
+                >
+                  <option value="ALL">All Statuses</option>
+                  <option value="OPEN">OPEN</option>
+                  <option value="REOPENED">REOPENED</option>
+                  <option value="DOCUMENTED_EXCEPTION">DOCUMENTED EXCEPTION</option>
+                  <option value="RESOLVED">RESOLVED</option>
+                </select>
+              </div>
+
+              <div className="relative flex-1 min-w-[200px]">
+                <Search className="pointer-events-none absolute left-2.5 top-7 h-3.5 w-3.5 text-muted-foreground" />
+                <label className="mb-1 block text-xs font-medium text-muted-foreground">Filter Issues</label>
+                <input
+                  value={searchText}
+                  onChange={(e) => setSearchText(e.target.value)}
+                  placeholder="Search issue type, title, or detail…"
+                  className="w-full rounded-md border bg-background pl-8 pr-3 py-1.5 text-xs"
+                />
+              </div>
+            </CardContent>
+          </Card>
+
+          {summary && (
+            <>
+              {/* KPI cards */}
+              <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
+                <Card className="cl-card-shadow">
+                  <CardHeader className="pb-1.5">
+                    <CardDescription>Open Critical</CardDescription>
+                    <CardTitle className="text-2xl text-red-600">{summary.open_critical_count}</CardTitle>
+                  </CardHeader>
+                  <CardContent className="text-xs text-muted-foreground">Cannot waive; must fix</CardContent>
+                </Card>
+                <Card className="cl-card-shadow">
+                  <CardHeader className="pb-1.5">
+                    <CardDescription>Unresolved High</CardDescription>
+                    <CardTitle className="text-2xl text-amber-600">{summary.unresolved_high_count}</CardTitle>
+                  </CardHeader>
+                  <CardContent className="text-xs text-muted-foreground">Fix or documented exception</CardContent>
+                </Card>
+                <Card className="cl-card-shadow">
+                  <CardHeader className="pb-1.5">
+                    <CardDescription>Warnings</CardDescription>
+                    <CardTitle className="text-2xl">{summary.open_warning_count}</CardTitle>
+                  </CardHeader>
+                  <CardContent className="text-xs text-muted-foreground">Non-blocking audit flags</CardContent>
+                </Card>
+                <Card className="cl-card-shadow">
+                  <CardHeader className="pb-1.5">
+                    <CardDescription>Resolved / Exceptions</CardDescription>
+                    <CardTitle className="text-2xl text-emerald-700 dark:text-emerald-400">
+                      {summary.resolved_count + summary.documented_exception_count}
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent className="text-xs text-muted-foreground">
+                    {summary.resolved_count} fixed · {summary.documented_exception_count} waived
+                  </CardContent>
+                </Card>
+                <Card className="cl-card-shadow">
+                  <CardHeader className="pb-1.5">
+                    <CardDescription>Period Coverage ({summary.coverage.frequency})</CardDescription>
+                    <CardTitle className="text-2xl">{summary.coverage.coverage_pct}%</CardTitle>
+                  </CardHeader>
+                  <CardContent className="text-xs text-muted-foreground">
+                    {summary.coverage.covered_buckets}/{summary.coverage.applicable_buckets} covered
+                    {summary.coverage.zero_consumption_buckets > 0 && ` (${summary.coverage.zero_consumption_buckets} zero)`}
+                  </CardContent>
+                </Card>
+              </div>
+
+              {/* Coverage grid */}
+              <Card className="cl-card-shadow">
+                <CardHeader className="pb-2">
+                  <CardTitle className="text-base">Reporting Period Coverage Timeline</CardTitle>
+                  <CardDescription>
+                    Verified evidence, verified zero-consumption, unverified uploads, not-applicable months, and missing intervals.
+                  </CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <div className="grid gap-2.5 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
+                    {summary.coverage.buckets.map((b) => (
+                      <div key={b.label} className={`rounded-lg border p-3 text-xs ${bucketStyle(b)}`}>
+                        <div className="font-semibold">{b.label}</div>
+                        <div className="mt-1 font-medium">{b.status.replace(/_/g, ' ')}</div>
+                        <div className="mt-1 opacity-80 line-clamp-2" title={b.note}>{b.note}</div>
+                      </div>
+                    ))}
+                  </div>
+                </CardContent>
+              </Card>
+            </>
+          )}
+
+          {/* Gaps Table */}
+          <Card className="cl-card-shadow">
+            <CardHeader className="pb-3 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+              <div>
+                <CardTitle className="flex items-center gap-2 text-base">
+                  <ShieldAlert className="h-4 w-4 text-primary" /> Detected Evidence Gaps ({filteredGaps.length})
+                </CardTitle>
+                <CardDescription>
+                  {summary?.can_approve
+                    ? 'Blocking gates cleared — eligible for auditor submission.'
+                    : 'Resolve CRITICAL gaps and resolve or document HIGH gaps prior to approval.'}
+                </CardDescription>
+              </div>
+              <div className="flex gap-2">
+                <Button variant="outline" size="sm" asChild>
+                  <Link to="/evidence"><Upload className="mr-1.5 h-3.5 w-3.5" /> Upload Evidence</Link>
+                </Button>
+                <Button variant="outline" size="sm" asChild>
+                  <Link to="/ledger"><BookOpen className="mr-1.5 h-3.5 w-3.5" /> Fix in Ledger</Link>
+                </Button>
+              </div>
+            </CardHeader>
+            <CardContent>
+              {gapsQuery.isError ? (
+                <ErrorState message={(gapsQuery.error as Error).message} onRetry={() => gapsQuery.refetch()} />
+              ) : gapsQuery.isLoading ? (
+                <TableSkeleton rows={5} />
+              ) : filteredGaps.length === 0 ? (
+                <EmptyState
+                  icon={<CheckCircle2 className="h-9 w-9 text-emerald-600" />}
+                  title="No matching evidence gaps"
+                  description="Run Gap Scan to refresh checks against the latest evidence, ledger records, and calculation results."
+                />
+              ) : (
+                <ResponsiveTable>
+                  <table className="w-full text-left text-sm">
+                    <thead>
+                      <tr className="border-b bg-muted/30 text-xs uppercase text-muted-foreground">
+                        <th className="py-2.5 px-3">Severity</th>
+                        <th className="py-2.5 px-3">Issue Type</th>
+                        <th className="py-2.5 px-3">Summary & Action</th>
+                        <th className="py-2.5 px-3">Status</th>
+                        <th className="py-2.5 px-3 text-right">Details</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y">
+                      {filteredGaps.map((gap) => (
+                        <tr key={gap.id} className="hover:bg-muted/20">
+                          <td className="py-3 px-3 align-top whitespace-nowrap">
+                            <SeverityBadge severity={gap.severity} />
+                          </td>
+                          <td className="py-3 px-3 align-top font-mono text-xs whitespace-nowrap">
+                            {gap.issue_type}
+                          </td>
+                          <td className="py-3 px-3 align-top">
+                            <div className="font-medium">{gap.title}</div>
+                            <div className="text-xs text-muted-foreground mt-0.5">{gap.description}</div>
+                            <div className="text-xs text-primary mt-1">Action: {gap.recommended_action}</div>
+                          </td>
+                          <td className="py-3 px-3 align-top whitespace-nowrap">
+                            <GapStatusBadge status={gap.status} />
+                          </td>
+                          <td className="py-3 px-3 align-top text-right whitespace-nowrap">
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => {
+                                setSelectedGapId(gap.id)
+                                setResolutionType('FIXED_IN_LEDGER')
+                                setResolutionNote('')
+                                setReopenReason('')
+                              }}
+                            >
+                              <FileWarning className="mr-1.5 h-3.5 w-3.5" /> Inspect / Resolve
+                            </Button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </ResponsiveTable>
+              )}
+            </CardContent>
+          </Card>
+        </>
+      )}
+
+      {/* Gap Detail & Resolution Dialog */}
+      <Dialog
+        open={Boolean(selectedGapId)}
+        onClose={() => setSelectedGapId(null)}
+        title={detailGap?.title || 'Loading gap details…'}
+        description={detailGap ? `${detailGap.issue_type} · ${detailGap.severity}` : undefined}
+        maxWidthClass="max-w-2xl"
+      >
+        {detailGap && (
+          <div className="space-y-4 text-xs">
+            <div className="flex flex-wrap items-center gap-2">
+              <SeverityBadge severity={detailGap.severity} />
+              <GapStatusBadge status={detailGap.status} />
+            </div>
+
+            <div className="rounded-lg bg-muted/40 p-3.5 space-y-2 text-sm">
+              <p>{detailGap.description}</p>
+              <p className="text-xs font-medium text-primary">Recommended: {detailGap.recommended_action}</p>
+              <div className="flex flex-wrap gap-2 pt-1">
+                <Button variant="outline" size="sm" asChild>
+                  <Link to="/evidence">Upload Missing Evidence</Link>
+                </Button>
+                <Button variant="outline" size="sm" asChild>
+                  <Link to="/ledger">Open Source Ledger</Link>
+                </Button>
+              </div>
+            </div>
+
+            {detailGap.status !== 'RESOLVED' && canWrite && (
+              <div className="rounded-lg border p-4 space-y-3">
+                <div className="text-sm font-semibold">Record Resolution</div>
+                <div>
+                  <label htmlFor="gap-res-type" className="mb-1 block text-xs font-medium text-muted-foreground">
+                    Resolution Type
+                  </label>
+                  <select
+                    id="gap-res-type"
                     value={resolutionType}
                     onChange={(e) => setResolutionType(e.target.value)}
-                    className="w-full rounded-md border bg-background px-3 py-2 text-sm"
+                    className="w-full rounded-md border bg-background px-3 py-2 text-xs"
                   >
                     <option value="FIXED_IN_LEDGER">Fixed in Source Ledger / Calculations</option>
                     <option value="EVIDENCE_UPLOADED">Supporting Evidence Uploaded</option>
                     <option value="NOT_APPLICABLE">Confirmed Not Applicable</option>
                     <option value="FALSE_POSITIVE">Verified False Positive</option>
-                    <option
-                      value="DOCUMENTED_EXCEPTION"
-                      disabled={selectedGap.severity === 'CRITICAL'}
-                    >
-                      Documented Exception {selectedGap.severity === 'CRITICAL' ? '(Blocked for CRITICAL)' : '(HIGH / WARNING)'}
+                    <option value="DOCUMENTED_EXCEPTION" disabled={detailGap.severity === 'CRITICAL'}>
+                      Documented Exception {detailGap.severity === 'CRITICAL' ? '(Blocked for CRITICAL)' : '(HIGH / WARNING)'}
                     </option>
                   </select>
                 </div>
                 <div>
-                  <label className="mb-1 block text-xs font-medium text-muted-foreground">
-                    Audit Justification / Resolution Note (Required)
+                  <label htmlFor="gap-res-note" className="mb-1 block text-xs font-medium text-muted-foreground">
+                    Audit Justification (Required)
                   </label>
                   <textarea
+                    id="gap-res-note"
                     rows={3}
                     value={resolutionNote}
                     onChange={(e) => setResolutionNote(e.target.value)}
-                    placeholder="Document exact corrective actions, evidence references, or exception rationale…"
-                    className="w-full rounded-md border bg-background px-3 py-2 text-sm"
+                    placeholder="Document corrective evidence or exception justification…"
+                    className="w-full rounded-md border bg-background px-3 py-2 text-xs"
                   />
                 </div>
-                <div className="flex justify-end gap-2">
-                  <Button
-                    size="sm"
-                    disabled={submittingAction || resolutionNote.trim().length < 3}
-                    onClick={handleResolveGap}
-                  >
-                    {submittingAction ? 'Saving…' : 'Submit Resolution'}
-                  </Button>
-                </div>
-              </div>
-            ) : (
-              <div className="space-y-3 rounded-lg border p-4">
-                <div className="text-sm font-semibold">Reopen Resolved Gap</div>
-                <textarea
-                  rows={2}
-                  value={reopenReason}
-                  onChange={(e) => setReopenReason(e.target.value)}
-                  placeholder="Enter reason to reopen this gap for further investigation…"
-                  className="w-full rounded-md border bg-background px-3 py-2 text-sm"
-                />
                 <div className="flex justify-end">
                   <Button
-                    variant="destructive"
                     size="sm"
-                    disabled={submittingAction || reopenReason.trim().length < 3}
-                    onClick={handleReopenGap}
+                    disabled={resolveMutation.isPending || resolutionNote.trim().length < 3}
+                    onClick={() => resolveMutation.mutate()}
                   >
-                    <RotateCcw className="mr-1.5 h-3.5 w-3.5" /> Reopen Gap
+                    {resolveMutation.isPending ? 'Saving…' : 'Submit Resolution'}
                   </Button>
                 </div>
               </div>
             )}
 
-            {/* Resolution History */}
+            {(detailGap.status === 'RESOLVED' || detailGap.status === 'DOCUMENTED_EXCEPTION') &&
+              (canWrite || canAudit) && (
+                <div className="rounded-lg border p-4 space-y-3">
+                  <div className="text-sm font-semibold">Reopen Issue</div>
+                  <textarea
+                    rows={2}
+                    value={reopenReason}
+                    onChange={(e) => setReopenReason(e.target.value)}
+                    placeholder="Provide mandatory audit reason for reopening…"
+                    className="w-full rounded-md border bg-background px-3 py-2 text-xs"
+                  />
+                  <div className="flex justify-end">
+                    <Button
+                      variant="destructive"
+                      size="sm"
+                      disabled={reopenMutation.isPending || reopenReason.trim().length < 3}
+                      onClick={() => reopenMutation.mutate()}
+                    >
+                      <RotateCcw className="mr-1.5 h-3.5 w-3.5" /> Reopen Gap
+                    </Button>
+                  </div>
+                </div>
+              )}
+
             <div className="space-y-2">
               <div className="text-sm font-semibold">Resolution Audit History</div>
-              {selectedGap.resolutions.length === 0 ? (
-                <div className="text-xs text-muted-foreground">No resolution actions recorded yet.</div>
+              {detailGap.resolutions.length === 0 ? (
+                <p className="text-muted-foreground">No resolution history recorded yet.</p>
               ) : (
                 <div className="space-y-2">
-                  {selectedGap.resolutions.map((r) => (
-                    <div key={r.id} className="rounded-md border p-3 text-xs">
+                  {detailGap.resolutions.map((r) => (
+                    <div key={r.id} className="rounded-md border p-3">
                       <div className="flex items-center justify-between font-medium">
                         <span>{r.action}: {r.previous_status} → {r.new_status}</span>
-                        <span className="text-muted-foreground">
-                          {new Date(r.created_at).toLocaleString()}
-                        </span>
+                        <span className="text-muted-foreground">{new Date(r.created_at).toLocaleString()}</span>
                       </div>
                       <p className="mt-1 text-muted-foreground">{r.resolution_note}</p>
                     </div>
@@ -677,49 +579,55 @@ export function EvidenceReview() {
               )}
             </div>
           </div>
-        </div>
-      )}
+        )}
+      </Dialog>
 
-      {/* Coverage Settings Modal */}
-      {coverageModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="w-full max-w-md rounded-xl border bg-background p-6 shadow-xl space-y-4">
-            <div className="flex items-center justify-between">
-              <h2 className="text-lg font-bold">Configure Coverage Schedule</h2>
-              <button onClick={() => setCoverageModalOpen(false)} className="rounded p-1 hover:bg-muted">
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-            <div>
-              <label className="mb-1 block text-xs font-medium text-muted-foreground">Reporting Frequency</label>
-              <select
-                value={covFrequency}
-                onChange={(e) => setCovFrequency(e.target.value)}
-                className="w-full rounded-md border bg-background px-3 py-2 text-sm"
-              >
-                <option value="monthly">Monthly</option>
-                <option value="quarterly">Quarterly</option>
-                <option value="annual">Annual</option>
-              </select>
-            </div>
-            <div>
-              <label className="mb-1 block text-xs font-medium text-muted-foreground">
-                Not-Applicable Intervals (comma-separated, e.g. 2026-07, 2026-08)
-              </label>
-              <input
-                value={covNaMonths}
-                onChange={(e) => setCovNaMonths(e.target.value)}
-                placeholder="2026-07, 2026-08"
-                className="w-full rounded-md border bg-background px-3 py-2 text-sm"
-              />
-            </div>
-            <div className="flex justify-end gap-2">
-              <Button variant="outline" size="sm" onClick={() => setCoverageModalOpen(false)}>Cancel</Button>
-              <Button size="sm" onClick={handleSaveCoverageConfig}>Save Coverage Rules</Button>
-            </div>
+      {/* Coverage Rules Dialog */}
+      <Dialog
+        open={coverageModalOpen}
+        onClose={() => setCoverageModalOpen(false)}
+        title="Configure Coverage Schedule"
+        description="Set expected evidence cadence and any explicitly shut-down / not-applicable months."
+        maxWidthClass="max-w-md"
+      >
+        <div className="space-y-3">
+          <div>
+            <label htmlFor="cov-freq" className="mb-1 block text-xs font-medium text-muted-foreground">
+              Reporting Frequency
+            </label>
+            <select
+              id="cov-freq"
+              value={covFrequency}
+              onChange={(e) => setCovFrequency(e.target.value)}
+              className="w-full rounded-md border bg-background px-3 py-2 text-sm"
+            >
+              <option value="monthly">Monthly</option>
+              <option value="quarterly">Quarterly</option>
+              <option value="annual">Annual</option>
+            </select>
+          </div>
+          <div>
+            <label htmlFor="cov-na" className="mb-1 block text-xs font-medium text-muted-foreground">
+              Not-Applicable Intervals (comma-separated, e.g. 2026-07, 2026-08)
+            </label>
+            <input
+              id="cov-na"
+              value={covNaMonths}
+              onChange={(e) => setCovNaMonths(e.target.value)}
+              placeholder="2026-07, 2026-08"
+              className="w-full rounded-md border bg-background px-3 py-2 text-sm"
+            />
+          </div>
+          <div className="flex justify-end gap-2 pt-2">
+            <Button variant="outline" size="sm" onClick={() => setCoverageModalOpen(false)}>
+              Cancel
+            </Button>
+            <Button size="sm" onClick={() => saveCoverageMutation.mutate()} disabled={saveCoverageMutation.isPending}>
+              Save Coverage Rules
+            </Button>
           </div>
         </div>
-      )}
+      </Dialog>
     </div>
   )
 }

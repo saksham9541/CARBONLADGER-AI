@@ -10,6 +10,7 @@ import {
   X,
 } from 'lucide-react'
 import { api, getAuthToken, setAuthToken, type PaginatedResponse } from '@/lib/api'
+import { useWorkspace } from '@/contexts/WorkspaceContext'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -39,12 +40,28 @@ function ResultStatusBadge({ status, isStale }: { status: string; isStale: boole
 }
 
 export function CalculationWorksheet() {
+  const { selectedOrgId: wsOrgId, selectedPeriodId: wsPeriodId, token: wsToken, canWrite } = useWorkspace()
   const [tokenInput, setTokenInput] = useState<string>(getAuthToken() || '')
   const [authRequired, setAuthRequired] = useState<boolean>(false)
   const [organizations, setOrganizations] = useState<OrganizationItem[]>([])
-  const [selectedOrgId, setSelectedOrgId] = useState<string>('')
+  const [selectedOrgId, setSelectedOrgId] = useState<string>(wsOrgId || '')
   const [periods, setPeriods] = useState<ReportingPeriodItem[]>([])
-  const [selectedPeriodId, setSelectedPeriodId] = useState<string>('')
+  const [selectedPeriodId, setSelectedPeriodId] = useState<string>(wsPeriodId || '')
+
+  useEffect(() => {
+    if (wsOrgId) setSelectedOrgId(wsOrgId)
+  }, [wsOrgId])
+
+  useEffect(() => {
+    if (wsPeriodId) setSelectedPeriodId(wsPeriodId)
+  }, [wsPeriodId])
+
+  useEffect(() => {
+    if (wsToken !== null) {
+      setTokenInput(wsToken)
+      setAuthRequired(false)
+    }
+  }, [wsToken])
   const [factorSets, setFactorSets] = useState<EmissionFactorSet[]>([])
   const [selectedFactorSetId, setSelectedFactorSetId] = useState<string>('')
 
@@ -204,10 +221,12 @@ export function CalculationWorksheet() {
             <RefreshCw className={`h-4 w-4 mr-2 ${loading ? 'animate-spin' : ''}`} />
             Refresh
           </Button>
-          <Button size="sm" disabled={!selectedOrgId} onClick={() => setConfirmOpen(true)}>
-            <Play className="h-4 w-4 mr-1.5" />
-            Run Calculation
-          </Button>
+          {canWrite && (
+            <Button size="sm" disabled={!selectedOrgId} onClick={() => setConfirmOpen(true)}>
+              <Play className="h-4 w-4 mr-1.5" />
+              Run Calculation
+            </Button>
+          )}
         </div>
       </div>
 

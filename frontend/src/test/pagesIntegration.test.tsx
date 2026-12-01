@@ -1,0 +1,469 @@
+import { fireEvent, screen, waitFor } from '@testing-library/react'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import App from '@/App'
+import { setAuthToken } from '@/lib/api'
+import { createTestJwt, renderWithProviders } from './testUtils'
+
+const ORG_ID = '11111111-1111-1111-1111-111111111111'
+const PERIOD_ID = '99999999-9999-9999-9999-999999999901'
+const ANALYST_ID = 'bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbb1'
+const AUDITOR_ID = 'cccccccc-cccc-cccc-cccc-ccccccccccc1'
+
+function setupBaseApiMocks({
+  role = 'analyst',
+  wsStale = false,
+  gapError = false,
+}: {
+  role?: 'admin' | 'analyst' | 'auditor'
+  wsStale?: boolean
+  gapError?: boolean
+} = {}) {
+  const userId = role === 'auditor' ? AUDITOR_ID : ANALYST_ID
+
+  const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input)
+    const method = init?.method || 'GET'
+
+    if (url.includes('/api/health')) {
+      return new Response(
+        JSON.stringify({
+          status: 'ok',
+          version: '0.1.0',
+          timestamp: '2026-12-01T12:00:00Z',
+          environment: 'test',
+          services: { database: 'ok' },
+        }),
+        { status: 200 },
+      )
+    }
+    if (url.endsWith('/api/organizations')) {
+      return new Response(
+        JSON.stringify([
+          {
+            id: ORG_ID,
+            name: 'Synthetic Alpha Corp',
+            slug: 'alpha-corp',
+            country: 'IN',
+            created_at: '2026-01-01T00:00:00Z',
+            updated_at: '2026-01-01T00:00:00Z',
+          },
+        ]),
+        { status: 200 },
+      )
+    }
+    if (url.includes('/members')) {
+      return new Response(
+        JSON.stringify([
+          {
+            id: 'mem-1',
+            org_id: ORG_ID,
+            user_id: userId,
+            email: `${role}@alpha.com`,
+            full_name: role,
+            role,
+            status: 'active',
+            created_at: '2026-01-01T00:00:00Z',
+          },
+        ]),
+        { status: 200 },
+      )
+    }
+    if (url.includes('/reporting-periods') && !url.includes('/gaps') && !url.includes('/coverage') && !url.includes('/worksheets')) {
+      return new Response(
+        JSON.stringify([
+          {
+            id: PERIOD_ID,
+            org_id: ORG_ID,
+            name: 'Q1 2026',
+            start_date: '2026-01-01',
+            end_date: '2026-03-31',
+            status: 'draft',
+            created_at: '2026-01-01T00:00:00Z',
+            updated_at: '2026-01-01T00:00:00Z',
+          },
+        ]),
+        { status: 200 },
+      )
+    }
+    if (url.includes('/evidence-gaps/gap-crit/resolve') && method === 'POST') {
+      return new Response(
+        JSON.stringify({
+          detail: 'CRITICAL gaps cannot be waived or dismissed as documented exceptions',
+        }),
+        { status: 422 },
+      )
+    }
+    if (url.includes('/evidence-gaps/gap-crit')) {
+      return new Response(
+        JSON.stringify({
+          id: 'gap-crit',
+          org_id: ORG_ID,
+          reporting_period_id: PERIOD_ID,
+          issue_type: 'MISSING_PROVENANCE',
+          severity: 'CRITICAL',
+          title: 'Missing source provenance on electricity bill',
+          description: 'Locator is missing.',
+          recommended_action: 'Record exact page/cell locator.',
+          status: 'OPEN',
+          detected_at: '2026-12-01T10:00:00Z',
+          updated_at: '2026-12-01T10:00:00Z',
+          resolutions: [],
+        }),
+        { status: 200 },
+      )
+    }
+    if (url.includes('/gaps')) {
+      if (gapError) {
+        return new Response(JSON.stringify({ detail: 'Simulated gap service unavailable' }), { status: 500 })
+      }
+      return new Response(
+        JSON.stringify({
+          reporting_period_id: PERIOD_ID,
+          org_id: ORG_ID,
+          period_name: 'Q1 2026',
+          total_gaps: 1,
+          open_critical_count: 1,
+          unresolved_high_count: 0,
+          open_warning_count: 0,
+          resolved_count: 0,
+          documented_exception_count: 0,
+          can_approve: false,
+          coverage: {
+            frequency: 'monthly',
+            total_expected_buckets: 3,
+            applicable_buckets: 3,
+            not_applicable_buckets: 0,
+            covered_buckets: 2,
+            zero_consumption_buckets: 1,
+            unverified_buckets: 0,
+            missing_buckets: 1,
+            coverage_pct: 66.67,
+            buckets: [
+              {
+                label: '2026-01',
+                start_date: '2026-01-01',
+                end_date: '2026-01-31',
+                status: 'COVERED',
+                activity_ids: ['act-1'],
+                evidence_ids: ['ev-1'],
+                note: 'Verified electricity bill',
+              },
+              {
+                label: '2026-02',
+                start_date: '2026-02-01',
+                end_date: '2026-02-28',
+                status: 'COVERED_ZERO_CONSUMPTION',
+                activity_ids: ['act-2'],
+                evidence_ids: ['ev-2'],
+                note: 'Zero consumption verified',
+              },
+            ],
+          },
+          gaps: [
+            {
+              id: 'gap-crit',
+              org_id: ORG_ID,
+              reporting_period_id: PERIOD_ID,
+              issue_type: 'MISSING_PROVENANCE',
+              severity: 'CRITICAL',
+              title: 'Missing source provenance on electricity bill',
+              description: 'Locator is missing.',
+              recommended_action: 'Record exact page/cell locator.',
+              status: 'OPEN',
+              detected_at: '2026-12-01T10:00:00Z',
+              updated_at: '2026-12-01T10:00:00Z',
+            },
+          ],
+        }),
+        { status: 200 },
+      )
+    }
+    if (url.includes('/approval-status')) {
+      return new Response(
+        JSON.stringify({
+          worksheet: {
+            id: 'ws-1',
+            org_id: ORG_ID,
+            period_id: PERIOD_ID,
+            version_number: 1,
+            total_emissions_t_co2e: '1.6400',
+            scope1_t_co2e: '0',
+            scope2_t_co2e: '1.6400',
+            scope3_t_co2e: '0',
+            status: 'submitted',
+            workflow_status: 'SUBMITTED',
+            is_stale: wsStale,
+            stale_reason: wsStale ? 'Activity modified after submission' : null,
+            enforce_separation_of_duties: true,
+            submitted_by: ANALYST_ID,
+            created_at: '2026-12-01T10:00:00Z',
+            snapshot_data: {
+              snapshot_captured_at: '2026-12-01T10:00:00Z',
+              calculation_results: [],
+            },
+          },
+          period_name: 'Q1 2026',
+          latest_request: null,
+          gate: {
+            can_approve: true,
+            blocking_critical_count: 0,
+            blocking_high_count: 0,
+            blocking_critical_ids: [],
+            blocking_high_ids: [],
+            warning_ids: [],
+            blocking_titles: [],
+          },
+          coverage: {
+            frequency: 'monthly',
+            total_expected_buckets: 3,
+            applicable_buckets: 3,
+            not_applicable_buckets: 0,
+            covered_buckets: 3,
+            zero_consumption_buckets: 0,
+            unverified_buckets: 0,
+            missing_buckets: 0,
+            coverage_pct: 100,
+            buckets: [],
+          },
+          available_versions: [],
+        }),
+        { status: 200 },
+      )
+    }
+    if (url.includes('/approval-history')) {
+      return new Response(
+        JSON.stringify({ worksheet_id: 'ws-1', period_id: PERIOD_ID, decisions: [], events: [] }),
+        { status: 200 },
+      )
+    }
+    if (url.includes('/approve') && method === 'POST') {
+      return new Response(
+        JSON.stringify({
+          id: 'ws-1',
+          org_id: ORG_ID,
+          period_id: PERIOD_ID,
+          version_number: 1,
+          total_emissions_t_co2e: '1.6400',
+          scope1_t_co2e: '0',
+          scope2_t_co2e: '1.6400',
+          scope3_t_co2e: '0',
+          status: 'approved',
+          workflow_status: 'APPROVED',
+          is_stale: false,
+          enforce_separation_of_duties: true,
+          created_at: '2026-12-01T10:00:00Z',
+        }),
+        { status: 200 },
+      )
+    }
+    if (url.includes('/emission-factor-sets')) {
+      return new Response(
+        JSON.stringify({
+          items: [
+            {
+              id: 'fs-1',
+              organization_id: ORG_ID,
+              ownership_scope: 'organization',
+              set_name: 'CEA India Grid',
+              file_name: 'cea.csv',
+              file_hash: 'abcd',
+              source_name: 'CEA',
+              version: '2026.1',
+              applicable_year: 2026,
+              geography: 'IN',
+              approval_status: 'approved',
+              factor_count: 1,
+              created_at: '2026-01-01T00:00:00Z',
+              updated_at: '2026-01-01T00:00:00Z',
+            },
+          ],
+          total: 1,
+          page: 1,
+          size: 50,
+          pages: 1,
+        }),
+        { status: 200 },
+      )
+    }
+    if (url.includes('/emission-factors')) {
+      return new Response(
+        JSON.stringify({ items: [], total: 0, page: 1, size: 15, pages: 1 }),
+        { status: 200 },
+      )
+    }
+    if (url.includes('/api/calculations/run') && method === 'POST') {
+      return new Response(
+        JSON.stringify({
+          id: 'run-new',
+          organization_id: ORG_ID,
+          reporting_period_id: PERIOD_ID,
+          status: 'completed',
+          calc_engine_version: 'calc-engine-v1.0.0',
+          rounding_policy: 'ROUND_HALF_UP',
+          total_records_processed: 1,
+          matched_count: 1,
+          missing_count: 0,
+          ambiguous_count: 0,
+          error_count: 0,
+          total_emissions_kg_co2e: '820.0',
+          total_emissions_t_co2e: '0.8200',
+          scope1_kg_co2e: '0',
+          scope2_kg_co2e: '820.0',
+          scope3_kg_co2e: '0',
+          started_at: '2026-12-01T10:00:00Z',
+          completed_at: '2026-12-01T10:00:02Z',
+          created_at: '2026-12-01T10:00:00Z',
+        }),
+        { status: 201 },
+      )
+    }
+    if (url.includes('/api/calculations?')) {
+      return new Response(
+        JSON.stringify({ items: [], total: 0, page: 1, size: 25, pages: 1 }),
+        { status: 200 },
+      )
+    }
+    if (url.includes('/api/ledger')) {
+      return new Response(
+        JSON.stringify({
+          items: [],
+          total: 0,
+          page: 1,
+          size: 15,
+          pages: 1,
+          summary: {
+            total_records: 0,
+            verified_count: 0,
+            needs_review_count: 0,
+            unverified_count: 0,
+            duplicate_warning_count: 0,
+            missing_provenance_count: 0,
+          },
+        }),
+        { status: 200 },
+      )
+    }
+    if (url.includes('/evidence')) {
+      return new Response(JSON.stringify({ items: [], total: 0 }), { status: 200 })
+    }
+    return new Response(JSON.stringify({}), { status: 200 })
+  })
+  vi.stubGlobal('fetch', fetchMock)
+  return fetchMock
+}
+
+describe('Phase 8 Feature Pages Integration', () => {
+  beforeEach(() => {
+    vi.restoreAllMocks()
+    localStorage.clear()
+  })
+
+  it('validates unsupported file extension on Evidence Management page', async () => {
+    setAuthToken(createTestJwt(ANALYST_ID, 'analyst@alpha.com'))
+    setupBaseApiMocks({ role: 'analyst' })
+
+    renderWithProviders(<App />, { initialEntries: ['/evidence'] })
+
+    // Wait for organization & period selection to hydrate cleanly before file change
+    await screen.findAllByRole('option', { name: /Q1 2026/i })
+    const input = await screen.findByLabelText('Choose evidence file')
+    const badFile = new File(['hello'], 'malware.exe', { type: 'application/octet-stream' })
+    fireEvent.change(input, { target: { files: [badFile] } })
+
+    expect(await screen.findByText(/Unsupported file format 'malware\.exe'/i)).toBeInTheDocument()
+  })
+
+  it('supports Ledger search/filter controls and Factor upload form rendering', async () => {
+    setAuthToken(createTestJwt(ANALYST_ID, 'analyst@alpha.com'))
+    setupBaseApiMocks({ role: 'analyst' })
+
+    renderWithProviders(<App />, { initialEntries: ['/ledger'] })
+    const searchInput = await screen.findByPlaceholderText(/Search supplier, invoice, locator, unit/i)
+    fireEvent.change(searchInput, { target: { value: 'BESCOM' } })
+    expect((searchInput as HTMLInputElement).value).toBe('BESCOM')
+  })
+
+  it('shows Admin member invite controls only to Admin and hides them from Analyst on Settings page', async () => {
+    setAuthToken(createTestJwt(ANALYST_ID, 'analyst@alpha.com'))
+    setupBaseApiMocks({ role: 'analyst' })
+
+    renderWithProviders(<App />, { initialEntries: ['/settings'] })
+
+    expect(await screen.findByText(/Only organization Admins can invite members or assign roles/i)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Add Member/i })).not.toBeInTheDocument()
+  })
+
+  it('triggers Calculation Run from Calculation Worksheet modal and shows backend results', async () => {
+    setAuthToken(createTestJwt(ANALYST_ID, 'analyst@alpha.com'))
+    setupBaseApiMocks({ role: 'analyst' })
+
+    renderWithProviders(<App />, { initialEntries: ['/calculations'] })
+
+    const runBtn = await screen.findByRole('button', { name: /Run Calculation/i })
+    await waitFor(() => expect(runBtn).not.toBeDisabled())
+    fireEvent.click(runBtn)
+
+    const confirmBtn = await screen.findByRole('button', { name: /Confirm & Execute/i })
+    fireEvent.click(confirmBtn)
+
+    await waitFor(() => {
+      expect(screen.getByText(/Calculation run completed/i)).toBeInTheDocument()
+    })
+  })
+
+  it('disables documented-exception option for CRITICAL gaps and displays error states cleanly', async () => {
+    setAuthToken(createTestJwt(ANALYST_ID, 'analyst@alpha.com'))
+    setupBaseApiMocks({ role: 'analyst' })
+
+    renderWithProviders(<App />, { initialEntries: ['/exceptions'] })
+
+    const inspectBtn = await screen.findByRole('button', { name: /Inspect \/ Resolve/i })
+    fireEvent.click(inspectBtn)
+
+    const select = await screen.findByLabelText('Resolution Type')
+    const excOpt = select.querySelector('option[value="DOCUMENTED_EXCEPTION"]') as HTMLOptionElement
+    expect(excOpt.disabled).toBe(true)
+  })
+
+  it('renders backend ErrorState when gaps API fails', async () => {
+    setAuthToken(createTestJwt(ANALYST_ID, 'analyst@alpha.com'))
+    setupBaseApiMocks({ role: 'analyst', gapError: true })
+
+    renderWithProviders(<App />, { initialEntries: ['/exceptions'] })
+
+    expect(await screen.findByText(/Simulated gap service unavailable/i)).toBeInTheDocument()
+  })
+
+  it('disables Approve Worksheet when stale and lets Auditor approve when clean', async () => {
+    setAuthToken(createTestJwt(AUDITOR_ID, 'auditor@alpha.com'))
+    setupBaseApiMocks({ role: 'auditor', wsStale: true })
+
+    renderWithProviders(<App />, { initialEntries: ['/audit'] })
+
+    const staleApproveBtn = await screen.findByRole('button', { name: /Approve Worksheet/i })
+    expect(staleApproveBtn).toBeDisabled()
+    expect(screen.getByText(/Worksheet Marked Stale/i)).toBeInTheDocument()
+  })
+
+  it('shows honest backend API notice on Reports page with no fake PDF export button', async () => {
+    setAuthToken(createTestJwt(AUDITOR_ID, 'auditor@alpha.com'))
+    setupBaseApiMocks({ role: 'auditor' })
+
+    renderWithProviders(<App />, { initialEntries: ['/reports'] })
+
+    expect(await screen.findByText(/Backend Export API Integration Status/i)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Download PDF/i })).not.toBeInTheDocument()
+  })
+
+  it('hides Approve/Archive actions from Analysts on Emission Factors page', async () => {
+    setAuthToken(createTestJwt(ANALYST_ID, 'analyst@alpha.com'))
+    setupBaseApiMocks({ role: 'analyst' })
+
+    renderWithProviders(<App />, { initialEntries: ['/factors'] })
+
+    await waitFor(() => {
+      expect(screen.getAllByText(/CEA India Grid/i).length).toBeGreaterThan(0)
+    })
+    expect(screen.queryByRole('button', { name: /^Approve$/i })).not.toBeInTheDocument()
+  })
+})

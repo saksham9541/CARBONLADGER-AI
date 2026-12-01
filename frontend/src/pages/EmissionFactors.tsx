@@ -15,6 +15,7 @@ import {
   X,
 } from 'lucide-react'
 import { api, getAuthToken, setAuthToken, type PaginatedResponse } from '@/lib/api'
+import { useWorkspace } from '@/contexts/WorkspaceContext'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -57,10 +58,22 @@ function FactorStatusBadge({ status }: { status: string }) {
 }
 
 export function EmissionFactors() {
+  const { selectedOrgId: wsOrgId, token: wsToken, canWrite, isAdmin } = useWorkspace()
   const [tokenInput, setTokenInput] = useState<string>(getAuthToken() || '')
   const [authRequired, setAuthRequired] = useState<boolean>(false)
   const [organizations, setOrganizations] = useState<OrganizationItem[]>([])
-  const [selectedOrgId, setSelectedOrgId] = useState<string>('')
+  const [selectedOrgId, setSelectedOrgId] = useState<string>(wsOrgId || '')
+
+  useEffect(() => {
+    if (wsOrgId) setSelectedOrgId(wsOrgId)
+  }, [wsOrgId])
+
+  useEffect(() => {
+    if (wsToken !== null) {
+      setTokenInput(wsToken)
+      setAuthRequired(false)
+    }
+  }, [wsToken])
 
   // Factor Sets & Factors List
   const [factorSets, setFactorSets] = useState<EmissionFactorSet[]>([])
@@ -502,17 +515,17 @@ export function EmissionFactors() {
                       <td className="px-4 py-3 text-xs">{fs.factor_count}</td>
                       <td className="px-4 py-3"><FactorStatusBadge status={fs.approval_status} /></td>
                       <td className="px-4 py-3 text-right space-x-1 whitespace-nowrap">
-                        {fs.approval_status === 'draft' && (
+                        {canWrite && fs.approval_status === 'draft' && (
                           <Button size="sm" variant="outline" onClick={() => handleSetLifecycleAction(fs.id, 'validate')}>
                             Validate
                           </Button>
                         )}
-                        {(fs.approval_status === 'draft' || fs.approval_status === 'validated') && (
+                        {isAdmin && (fs.approval_status === 'draft' || fs.approval_status === 'validated') && (
                           <Button size="sm" onClick={() => handleSetLifecycleAction(fs.id, 'approve')}>
                             <CheckCircle2 className="h-3.5 w-3.5 mr-1" /> Approve
                           </Button>
                         )}
-                        {fs.approval_status !== 'archived' && (
+                        {isAdmin && fs.approval_status !== 'archived' && (
                           <Button size="sm" variant="secondary" onClick={() => handleSetLifecycleAction(fs.id, 'archive')}>
                             <Archive className="h-3.5 w-3.5 mr-1" /> Archive
                           </Button>

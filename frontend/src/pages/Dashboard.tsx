@@ -1,208 +1,589 @@
-import { useHealthCheck } from '@/hooks/useHealthCheck'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
-import { Badge } from '@/components/ui/badge'
-import { Button } from '@/components/ui/button'
+import { useMemo } from 'react'
 import {
-  Leaf, Zap, TrendingDown, AlertCircle, CheckCircle2,
-  Clock, Upload, BookOpen, Shield, ArrowRight,
+  Activity,
+  AlertOctagon,
+  ArrowRight,
+  BookOpen,
+  Calculator,
+  CheckCircle2,
+  ClipboardCheck,
+  FileText,
+  FlaskConical,
+  History,
+  Leaf,
+  Shield,
+  ShieldCheck,
+  Upload,
 } from 'lucide-react'
 import { Link } from 'react-router-dom'
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  Cell,
+  Pie,
+  PieChart,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts'
+import { useWorkspace } from '@/contexts/WorkspaceContext'
+import {
+  useCalculationRunResults,
+  useCalculationRuns,
+  useEvidenceFiles,
+  useLedgerQuery,
+  usePeriodGaps,
+  useWorksheetApprovalHistory,
+  useWorksheetApprovalStatus,
+} from '@/hooks/useCarbonQueries'
+import { useHealthCheck } from '@/hooks/useHealthCheck'
+import { Badge } from '@/components/ui/badge'
+import { Button } from '@/components/ui/button'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { AuthRequiredBanner, EmptyState } from '@/components/ui/empty-state'
+import { KpiGridSkeleton } from '@/components/ui/skeleton'
 
-function StatusIcon({ status }: { status: 'ok' | 'degraded' | 'error' | 'loading' }) {
-  if (status === 'ok') return <CheckCircle2 className="h-5 w-5 text-green-500" />
-  if (status === 'degraded') return <AlertCircle className="h-5 w-5 text-yellow-500" />
-  if (status === 'error') return <AlertCircle className="h-5 w-5 text-red-500" />
-  return <Clock className="h-5 w-5 text-muted-foreground animate-spin" />
+const SCOPE_COLORS = ['#059669', '#0284c7', '#d97706']
+
+function formatTons(raw: string | number | null | undefined, precision = 2): string {
+  if (raw === null || raw === undefined || raw === '') return '0.00'
+  const n = Number(raw)
+  if (Number.isNaN(n)) return '0.00'
+  return n.toFixed(precision)
 }
 
-const statCards = [
-  {
-    title: 'Total Emissions',
-    value: '—',
-    unit: 'tCO₂e',
-    description: 'No reporting period active',
-    icon: Leaf,
-    color: 'text-carbon-600',
-  },
-  {
-    title: 'AI Extractions',
-    value: '—',
-    unit: 'records',
-    description: 'No evidence uploaded yet',
-    icon: Zap,
-    color: 'text-blue-500',
-  },
-  {
-    title: 'Evidence Coverage',
-    value: '—',
-    unit: '%',
-    description: 'No billing intervals set',
-    icon: TrendingDown,
-    color: 'text-purple-500',
-  },
-]
-
-const quickActions = [
-  { label: 'Upload Evidence', icon: Upload, to: '/evidence', description: 'PDFs, images, Excel, audio' },
-  { label: 'View Ledger', icon: BookOpen, to: '/ledger', description: 'Trace every activity record' },
-  { label: 'Audit Center', icon: Shield, to: '/audit', description: 'Verify provenance & approvals' },
-]
-
 export function Dashboard() {
-  const { health, loading, error } = useHealthCheck()
+  const {
+    isAuthenticated,
+    openAuthModal,
+    selectedOrgId,
+    selectedOrganization,
+    selectedPeriodId,
+    selectedPeriod,
+    periods,
+    preferences,
+    canWrite,
+  } = useWorkspace()
 
-  const apiStatus: 'ok' | 'degraded' | 'error' | 'loading' = loading
-    ? 'loading'
-    : error
-      ? 'error'
-      : health?.status === 'ok'
-        ? 'ok'
-        : 'degraded'
+  const { health, loading: healthLoading, error: healthError } = useHealthCheck()
 
-  const badgeVariant = apiStatus === 'ok'
-    ? 'success' as const
-    : apiStatus === 'loading'
-      ? 'secondary' as const
-      : 'destructive' as const
+  const runsQuery = useCalculationRuns(selectedOrgId, selectedPeriodId)
+  const latestRun = runsQuery.data?.items?.[0] ?? null
+  const resultsQuery = useCalculationRunResults(latestRun?.id ?? null)
+  const approvalQuery = useWorksheetApprovalStatus(selectedPeriodId)
+  const historyQuery = useWorksheetApprovalHistory(selectedPeriodId)
+  const gapsQuery = usePeriodGaps(selectedPeriodId)
+  const evidenceQuery = useEvidenceFiles(selectedOrgId, selectedPeriodId)
+  const ledgerQuery = useLedgerQuery({ orgId: selectedOrgId, periodId: selectedPeriodId, size: 100 })
+  const orgAllRunsQuery = useCalculationRuns(selectedOrgId)
+
+  const ws = approvalQuery.data?.worksheet
+  const precision = preferences.decimalPrecision
+
+  const totalT = ws?.total_emissions_t_co2e ?? latestRun?.total_emissions_t_co2e ?? '0'
+  const scope1T = ws?.scope1_t_co2e ?? '0'
+  const scope2T = ws?.scope2_t_co2e ?? '0'
+  const scope3T = ws?.scope3_t_co2e ?? '0'
+
+  const coveragePct = gapsQuery.data?.coverage.coverage_pct ?? approvalQuery.data?.coverage.coverage_pct
+  const openCritical = gapsQuery.data?.open_critical_count ?? 0
+  const unresolvedHigh = gapsQuery.data?.unresolved_high_count ?? 0
+  const openGapsTotal = openCritical + unresolvedHigh + (gapsQuery.data?.open_warning_count ?? 0)
+  const pendingApprovalFlag =
+    ws && ['SUBMITTED', 'UNDER_REVIEW'].includes(ws.workflow_status) ? 1 : 0
+
+  // Map activity record dates/types ONLY to display backend-calculated emissions_t_co2e
+  const ledgerMap = useMemo(() => {
+    const map = new Map<string, { activityType: string; month: string }>()
+    for (const item of ledgerQuery.data?.items ?? []) {
+      const month = item.date_start ? item.date_start.slice(0, 7) : 'Undated'
+      map.set(item.id, { activityType: item.activity_type || item.evidence_type, month })
+    }
+    return map
+  }, [ledgerQuery.data])
+
+  const scopeChartData = useMemo(() => {
+    return [
+      { name: 'Scope 1', value: Number(scope1T || 0) },
+      { name: 'Scope 2', value: Number(scope2T || 0) },
+      { name: 'Scope 3', value: Number(scope3T || 0) },
+    ].filter((s) => s.value > 0)
+  }, [scope1T, scope2T, scope3T])
+
+  const { monthlyData, activityBreakdownData } = useMemo(() => {
+    const monthTotals = new Map<string, number>()
+    const actTotals = new Map<string, number>()
+
+    for (const res of resultsQuery.data?.items ?? []) {
+      const val = Number(res.emissions_t_co2e || 0)
+      if (!val) continue
+      const meta = ledgerMap.get(res.activity_record_id)
+      const month = meta?.month || 'Period'
+      const act = meta?.activityType || res.factor_name || 'Activity'
+      monthTotals.set(month, (monthTotals.get(month) || 0) + val)
+      actTotals.set(act, (actTotals.get(act) || 0) + val)
+    }
+
+    const monthly = Array.from(monthTotals.entries())
+      .sort(([a], [b]) => a.localeCompare(b))
+      .map(([month, tco2e]) => ({ month, tco2e: Number(tco2e.toFixed(4)) }))
+
+    const activity = Array.from(actTotals.entries())
+      .map(([name, tco2e]) => ({ name, tco2e: Number(tco2e.toFixed(4)) }))
+      .sort((a, b) => b.tco2e - a.tco2e)
+
+    return { monthlyData: monthly, activityBreakdownData: activity }
+  }, [resultsQuery.data, ledgerMap])
+
+  const periodComparisonData = useMemo(() => {
+    const runs = orgAllRunsQuery.data?.items ?? []
+    if (periods.length < 2 || runs.length === 0) return []
+    return periods
+      .map((p) => {
+        const match = runs.find((r) => r.reporting_period_id === p.id)
+        return match
+          ? { name: p.name, tco2e: Number(Number(match.total_emissions_t_co2e || 0).toFixed(4)) }
+          : null
+      })
+      .filter((x): x is { name: string; tco2e: number } => x !== null)
+  }, [periods, orgAllRunsQuery.data])
+
+  const isLoadingOverview =
+    isAuthenticated &&
+    Boolean(selectedPeriodId) &&
+    (runsQuery.isLoading || approvalQuery.isLoading || gapsQuery.isLoading)
+
+  const hasAnyInventoryData =
+    (evidenceQuery.data?.total ?? 0) > 0 ||
+    (ledgerQuery.data?.total ?? 0) > 0 ||
+    (runsQuery.data?.items.length ?? 0) > 0
 
   return (
-    <div className="space-y-6 max-w-6xl">
-      {/* Page heading */}
-      <div>
-        <h1 className="text-3xl font-bold tracking-tight">Dashboard</h1>
-        <p className="text-muted-foreground mt-1">
-          CarbonLedger AI — Phase 1 initialized. Ready for evidence ingestion.
-        </p>
-      </div>
+    <div className="space-y-6">
+      {/* Header */}
+      <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight">Overview Dashboard</h1>
+          <p className="text-sm text-muted-foreground">
+            {selectedOrganization
+              ? `${selectedOrganization.name} · ${selectedPeriod ? selectedPeriod.name : 'Select a reporting period'}`
+              : 'Auditable greenhouse gas evidence, deterministic engine status, and assurance posture.'}
+          </p>
+        </div>
 
-      {/* Core rule banner */}
-      <Card className="border-amber-200 bg-amber-50 dark:border-amber-900 dark:bg-amber-950/40">
-        <CardContent className="pt-4 pb-4">
-          <div className="flex items-start gap-3">
-            <Shield className="h-5 w-5 text-amber-600 dark:text-amber-400 mt-0.5 shrink-0" />
-            <div>
-              <p className="text-sm font-semibold text-amber-800 dark:text-amber-200">
-                Core Architectural Rule — AI never performs carbon arithmetic
-              </p>
-              <p className="text-xs text-amber-700 dark:text-amber-300 mt-0.5">
-                All Scope 1/2/3 calculations, unit conversions, and emission factor lookups run
-                exclusively in the Python backend using validated, versioned factor tables and{' '}
-                <code className="font-mono">Decimal</code> precision.
-                The frontend only displays results returned by the API.
-              </p>
-            </div>
-          </div>
-        </CardContent>
-      </Card>
-
-      {/* System health */}
-      <Card>
-        <CardHeader className="pb-3">
-          <div className="flex items-center justify-between">
-            <div>
-              <CardTitle className="text-base">System Status</CardTitle>
-              <CardDescription>Backend API connectivity and service health</CardDescription>
-            </div>
-            <Badge variant={badgeVariant}>{apiStatus}</Badge>
-          </div>
-        </CardHeader>
-        <CardContent>
-          <div className="flex items-center gap-3 mb-4">
-            <StatusIcon status={apiStatus} />
-            <div>
-              <p className="text-sm font-medium">Backend API — FastAPI</p>
-              <p className="text-xs text-muted-foreground">
-                {loading && 'Checking connection to localhost:8000…'}
-                {error && `Connection error: ${error}`}
-                {health && `v${health.version} · ${health.environment} · ${new Date(health.timestamp).toLocaleTimeString()}`}
-              </p>
-            </div>
-          </div>
-
-          {health?.services && Object.keys(health.services).length > 0 && (
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-              {Object.entries(health.services).map(([service, svcStatus]) => (
-                <div key={service} className="flex items-center gap-2 rounded-md border p-2.5">
-                  <div
-                    className={`h-2 w-2 rounded-full shrink-0 ${
-                      svcStatus === 'ok' ? 'bg-green-500' :
-                      svcStatus === 'degraded' ? 'bg-yellow-500' :
-                      svcStatus === 'unconfigured' ? 'bg-muted-foreground' : 'bg-red-500'
-                    }`}
-                  />
-                  <span className="text-xs font-medium capitalize">{service}</span>
-                </div>
-              ))}
-            </div>
+        <div className="flex items-center gap-2">
+          <Badge
+            variant={
+              healthError
+                ? 'destructive'
+                : healthLoading
+                  ? 'secondary'
+                  : health?.status === 'ok'
+                    ? 'success'
+                    : 'warning'
+            }
+            className="gap-1.5 px-2.5 py-1"
+          >
+            <Shield className="h-3 w-3" />
+            {healthLoading ? 'Checking API…' : healthError ? 'API Offline' : `API ${health?.status || 'ok'}`}
+          </Badge>
+          {canWrite && (
+            <Button size="sm" asChild>
+              <Link to="/evidence">
+                <Upload className="mr-1.5 h-3.5 w-3.5" /> Upload Evidence
+              </Link>
+            </Button>
           )}
-        </CardContent>
-      </Card>
-
-      {/* KPI stat cards */}
-      <div className="grid gap-4 md:grid-cols-3">
-        {statCards.map(({ title, value, unit, description, icon: Icon, color }) => (
-          <Card key={title}>
-            <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-              <CardTitle className="text-sm font-medium">{title}</CardTitle>
-              <Icon className={`h-4 w-4 ${color}`} />
-            </CardHeader>
-            <CardContent>
-              <div className="text-2xl font-bold">
-                {value}{' '}
-                <span className="text-sm font-normal text-muted-foreground">{unit}</span>
-              </div>
-              <p className="text-xs text-muted-foreground mt-1">{description}</p>
-            </CardContent>
-          </Card>
-        ))}
-      </div>
-
-      {/* Quick actions */}
-      <div>
-        <h2 className="text-lg font-semibold mb-3">Quick Actions</h2>
-        <div className="grid gap-3 md:grid-cols-3">
-          {quickActions.map(({ label, icon: Icon, to, description }) => (
-            <Card key={to} className="hover:shadow-md transition-shadow cursor-pointer">
-              <CardContent className="pt-5 pb-5">
-                <Link to={to} className="flex items-center gap-4">
-                  <div className="flex items-center justify-center h-10 w-10 rounded-lg bg-primary/10">
-                    <Icon className="h-5 w-5 text-primary" />
-                  </div>
-                  <div className="flex-1">
-                    <p className="font-medium text-sm">{label}</p>
-                    <p className="text-xs text-muted-foreground">{description}</p>
-                  </div>
-                  <ArrowRight className="h-4 w-4 text-muted-foreground" />
-                </Link>
-              </CardContent>
-            </Card>
-          ))}
         </div>
       </div>
 
-      {/* Phase indicator */}
-      <Card className="border-dashed">
-        <CardContent className="pt-5 pb-5">
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-sm font-medium">Build Progress</p>
-              <p className="text-xs text-muted-foreground mt-0.5">
-                Phase 1 of 6 complete — Project initialization &amp; architecture
-              </p>
-            </div>
-            <Button variant="outline" size="sm" asChild>
-              <Link to="/audit">View Audit Trail</Link>
-            </Button>
+      {!isAuthenticated && <AuthRequiredBanner onOpenAuth={openAuthModal} />}
+
+      {isAuthenticated && isLoadingOverview && <KpiGridSkeleton count={4} />}
+
+      {isAuthenticated && !isLoadingOverview && (
+        <>
+          {/* Empty onboarding state for fresh orgs */}
+          {!hasAnyInventoryData && (
+            <EmptyState
+              icon={<Leaf className="h-10 w-10 text-primary" />}
+              title="Welcome to CarbonLedger AI"
+              description={
+                periods.length === 0
+                  ? 'Create your first reporting period in Settings, upload electricity bills or fuel invoices, approve an emission factor set, and run the deterministic engine.'
+                  : `No evidence or calculation runs recorded yet for ${selectedPeriod?.name || 'this period'}. Start by uploading source documents or emission factor tables.`
+              }
+              action={
+                <div className="flex flex-wrap justify-center gap-2">
+                  <Button size="sm" asChild>
+                    <Link to="/evidence">
+                      <Upload className="mr-1.5 h-3.5 w-3.5" /> Upload Source Evidence
+                    </Link>
+                  </Button>
+                  <Button variant="outline" size="sm" asChild>
+                    <Link to="/factors">
+                      <FlaskConical className="mr-1.5 h-3.5 w-3.5" /> Manage Emission Factors
+                    </Link>
+                  </Button>
+                </div>
+              }
+            />
+          )}
+
+          {/* KPI Cards */}
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7">
+            <Card className="cl-card-shadow xl:col-span-2">
+              <CardHeader className="pb-1.5">
+                <CardDescription>Total Inventory Emissions</CardDescription>
+                <CardTitle className="text-2xl font-bold text-primary">
+                  {formatTons(totalT, precision)}{' '}
+                  <span className="text-xs font-normal text-muted-foreground">tCO2e</span>
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="text-xs text-muted-foreground">
+                {latestRun ? `Run ${latestRun.status} · ${latestRun.matched_count} matched` : 'No calculation run yet'}
+              </CardContent>
+            </Card>
+
+            <Card className="cl-card-shadow">
+              <CardHeader className="pb-1.5">
+                <CardDescription>Scope 1</CardDescription>
+                <CardTitle className="text-xl">{formatTons(scope1T, 2)} t</CardTitle>
+              </CardHeader>
+              <CardContent className="text-xs text-muted-foreground">Direct fuel & fleet</CardContent>
+            </Card>
+
+            <Card className="cl-card-shadow">
+              <CardHeader className="pb-1.5">
+                <CardDescription>Scope 2</CardDescription>
+                <CardTitle className="text-xl">{formatTons(scope2T, 2)} t</CardTitle>
+              </CardHeader>
+              <CardContent className="text-xs text-muted-foreground">Purchased electricity</CardContent>
+            </Card>
+
+            <Card className="cl-card-shadow">
+              <CardHeader className="pb-1.5">
+                <CardDescription>Scope 3</CardDescription>
+                <CardTitle className="text-xl">{formatTons(scope3T, 2)} t</CardTitle>
+              </CardHeader>
+              <CardContent className="text-xs text-muted-foreground">Value chain</CardContent>
+            </Card>
+
+            <Card className="cl-card-shadow">
+              <CardHeader className="pb-1.5">
+                <CardDescription>Evidence Coverage</CardDescription>
+                <CardTitle className="text-xl">
+                  {coveragePct !== undefined ? `${coveragePct}%` : '—'}
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="text-xs text-muted-foreground">
+                {gapsQuery.data
+                  ? `${gapsQuery.data.coverage.covered_buckets}/${gapsQuery.data.coverage.applicable_buckets} intervals`
+                  : 'Run gap scan'}
+              </CardContent>
+            </Card>
+
+            <Card className="cl-card-shadow">
+              <CardHeader className="pb-1.5">
+                <CardDescription>Gaps & Approvals</CardDescription>
+                <CardTitle className="text-xl flex items-center gap-2">
+                  <span className={openCritical > 0 ? 'text-red-600' : ''}>{openGapsTotal}</span>
+                  <span className="text-xs font-normal text-muted-foreground">
+                    gaps · {pendingApprovalFlag} pending
+                  </span>
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="text-xs text-muted-foreground">
+                {openCritical} critical · {unresolvedHigh} high
+              </CardContent>
+            </Card>
           </div>
-          <div className="mt-3 w-full h-2 rounded-full bg-muted overflow-hidden">
-            <div className="h-full bg-primary rounded-full" style={{ width: '16.6%' }} />
+
+          {/* Recharts Analytics Grid */}
+          <div className="grid gap-4 lg:grid-cols-3">
+            {/* Monthly Trend */}
+            <Card className="cl-card-shadow lg:col-span-2">
+              <CardHeader className="pb-2">
+                <CardTitle className="text-base">Monthly Calculated Emissions Trend</CardTitle>
+                <CardDescription>
+                  Derived strictly from deterministic backend CalculationResult totals (tCO2e)
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="h-64">
+                {monthlyData.length === 0 ? (
+                  <div className="flex h-full items-center justify-center text-xs text-muted-foreground border border-dashed rounded-lg">
+                    Run calculations on verified dated activities to populate monthly emissions trend.
+                  </div>
+                ) : (
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={monthlyData}>
+                      <CartesianGrid strokeDasharray="3 3" opacity={0.25} />
+                      <XAxis dataKey="month" tick={{ fontSize: 12 }} />
+                      <YAxis tick={{ fontSize: 12 }} />
+                      <Tooltip />
+                      <Bar dataKey="tco2e" name="tCO2e" fill="#059669" radius={[4, 4, 0, 0]} />
+                    </BarChart>
+                  </ResponsiveContainer>
+                )}
+              </CardContent>
+            </Card>
+
+            {/* Scope Breakdown */}
+            <Card className="cl-card-shadow">
+              <CardHeader className="pb-2">
+                <CardTitle className="text-base">Scope Breakdown</CardTitle>
+                <CardDescription>GHG Protocol Scope 1 / 2 / 3 share</CardDescription>
+              </CardHeader>
+              <CardContent className="h-64">
+                {scopeChartData.length === 0 ? (
+                  <div className="flex h-full items-center justify-center text-xs text-muted-foreground border border-dashed rounded-lg">
+                    No Scope 1/2/3 calculated totals yet.
+                  </div>
+                ) : (
+                  <ResponsiveContainer width="100%" height="100%">
+                    <PieChart>
+                      <Pie
+                        data={scopeChartData}
+                        dataKey="value"
+                        nameKey="name"
+                        innerRadius={48}
+                        outerRadius={78}
+                        paddingAngle={3}
+                      >
+                        {scopeChartData.map((_, idx) => (
+                          <Cell key={idx} fill={SCOPE_COLORS[idx % SCOPE_COLORS.length]} />
+                        ))}
+                      </Pie>
+                      <Tooltip />
+                    </PieChart>
+                  </ResponsiveContainer>
+                )}
+              </CardContent>
+            </Card>
           </div>
-          <div className="mt-1.5 flex justify-between text-[10px] text-muted-foreground">
-            <span>Phase 1</span>
-            <span>Phase 6</span>
+
+          {/* Activity-wise + Period Comparison */}
+          <div className="grid gap-4 lg:grid-cols-2">
+            <Card className="cl-card-shadow">
+              <CardHeader className="pb-2">
+                <CardTitle className="text-base">Activity-Category Emissions</CardTitle>
+                <CardDescription>Deterministic tCO2e grouped by activity source</CardDescription>
+              </CardHeader>
+              <CardContent className="h-60">
+                {activityBreakdownData.length === 0 ? (
+                  <div className="flex h-full items-center justify-center text-xs text-muted-foreground border border-dashed rounded-lg">
+                    No activity-level calculated results available yet.
+                  </div>
+                ) : (
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={activityBreakdownData} layout="vertical">
+                      <CartesianGrid strokeDasharray="3 3" opacity={0.25} />
+                      <XAxis type="number" tick={{ fontSize: 11 }} />
+                      <YAxis dataKey="name" type="category" width={120} tick={{ fontSize: 11 }} />
+                      <Tooltip />
+                      <Bar dataKey="tco2e" name="tCO2e" fill="#0d9488" radius={[0, 4, 4, 0]} />
+                    </BarChart>
+                  </ResponsiveContainer>
+                )}
+              </CardContent>
+            </Card>
+
+            <Card className="cl-card-shadow">
+              <CardHeader className="pb-2">
+                <CardTitle className="text-base">Reporting Period Comparison</CardTitle>
+                <CardDescription>Cross-period calculation runs across this organization</CardDescription>
+              </CardHeader>
+              <CardContent className="h-60">
+                {periodComparisonData.length < 2 ? (
+                  <div className="flex h-full items-center justify-center text-xs text-muted-foreground border border-dashed rounded-lg px-4 text-center">
+                    Historical comparison appears automatically when two or more reporting periods have completed calculation runs.
+                  </div>
+                ) : (
+                  <ResponsiveContainer width="100%" height="100%">
+                    <BarChart data={periodComparisonData}>
+                      <CartesianGrid strokeDasharray="3 3" opacity={0.25} />
+                      <XAxis dataKey="name" tick={{ fontSize: 11 }} />
+                      <YAxis tick={{ fontSize: 11 }} />
+                      <Tooltip />
+                      <Bar dataKey="tco2e" name="tCO2e" fill="#047857" radius={[4, 4, 0, 0]} />
+                    </BarChart>
+                  </ResponsiveContainer>
+                )}
+              </CardContent>
+            </Card>
           </div>
-        </CardContent>
-      </Card>
+
+          {/* Operational Feed Grid: Recent Uploads, Recent Calcs, Open Critical Gaps, Pending Approvals & Audit Events */}
+          <div className="grid gap-4 lg:grid-cols-2">
+            {/* Recent Evidence Uploads */}
+            <Card className="cl-card-shadow">
+              <CardHeader className="pb-2 flex flex-row items-center justify-between">
+                <div>
+                  <CardTitle className="text-base flex items-center gap-2">
+                    <FileText className="h-4 w-4 text-primary" /> Recent Evidence Uploads
+                  </CardTitle>
+                </div>
+                <Link to="/evidence" className="text-xs font-medium text-primary hover:underline flex items-center gap-1">
+                  Manage <ArrowRight className="h-3 w-3" />
+                </Link>
+              </CardHeader>
+              <CardContent>
+                {(evidenceQuery.data?.items ?? []).length === 0 ? (
+                  <p className="text-xs text-muted-foreground py-3">No evidence uploaded for this period.</p>
+                ) : (
+                  <div className="divide-y text-xs">
+                    {evidenceQuery.data!.items.slice(0, 5).map((ev) => (
+                      <div key={ev.id} className="py-2 flex items-center justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="font-medium truncate">{ev.original_name}</div>
+                          <div className="text-muted-foreground uppercase">{ev.file_type}</div>
+                        </div>
+                        <Badge variant="outline">{ev.latest_job_status || 'uploaded'}</Badge>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+
+            {/* Recent Calculations */}
+            <Card className="cl-card-shadow">
+              <CardHeader className="pb-2 flex flex-row items-center justify-between">
+                <div>
+                  <CardTitle className="text-base flex items-center gap-2">
+                    <Calculator className="h-4 w-4 text-primary" /> Recent Calculation Runs
+                  </CardTitle>
+                </div>
+                <Link to="/calculations" className="text-xs font-medium text-primary hover:underline flex items-center gap-1">
+                  Worksheet <ArrowRight className="h-3 w-3" />
+                </Link>
+              </CardHeader>
+              <CardContent>
+                {(runsQuery.data?.items ?? []).length === 0 ? (
+                  <p className="text-xs text-muted-foreground py-3">No calculation runs executed yet.</p>
+                ) : (
+                  <div className="divide-y text-xs">
+                    {runsQuery.data!.items.slice(0, 5).map((run) => (
+                      <div key={run.id} className="py-2 flex items-center justify-between gap-2">
+                        <div>
+                          <div className="font-medium">
+                            {formatTons(run.total_emissions_t_co2e, 4)} tCO2e ({run.matched_count}/{run.total_records_processed} matched)
+                          </div>
+                          <div className="text-muted-foreground">
+                            {new Date(run.started_at).toLocaleString()}
+                          </div>
+                        </div>
+                        <Badge variant={run.status === 'completed' ? 'success' : 'warning'}>
+                          {run.status}
+                        </Badge>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+
+            {/* Open Critical & High Gaps */}
+            <Card className="cl-card-shadow">
+              <CardHeader className="pb-2 flex flex-row items-center justify-between">
+                <CardTitle className="text-base flex items-center gap-2">
+                  <AlertOctagon className="h-4 w-4 text-red-600" /> Open Blocking Gaps
+                </CardTitle>
+                <Link to="/exceptions" className="text-xs font-medium text-primary hover:underline flex items-center gap-1">
+                  Review Gaps <ArrowRight className="h-3 w-3" />
+                </Link>
+              </CardHeader>
+              <CardContent>
+                {(gapsQuery.data?.gaps ?? []).filter((g) => g.status === 'OPEN' || g.status === 'REOPENED').length === 0 ? (
+                  <div className="flex items-center gap-2 py-3 text-xs text-emerald-700 dark:text-emerald-300">
+                    <CheckCircle2 className="h-4 w-4" /> Zero open blocking gaps recorded.
+                  </div>
+                ) : (
+                  <div className="divide-y text-xs">
+                    {(gapsQuery.data?.gaps ?? [])
+                      .filter((g) => g.status === 'OPEN' || g.status === 'REOPENED')
+                      .slice(0, 5)
+                      .map((g) => (
+                        <div key={g.id} className="py-2 flex items-center justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="font-medium truncate">{g.title}</div>
+                            <div className="font-mono text-[11px] text-muted-foreground">{g.issue_type}</div>
+                          </div>
+                          <Badge variant={g.severity === 'CRITICAL' ? 'destructive' : 'warning'}>
+                            {g.severity}
+                          </Badge>
+                        </div>
+                      ))}
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+
+            {/* Pending Approvals & Recent Audit Activity */}
+            <Card className="cl-card-shadow">
+              <CardHeader className="pb-2 flex flex-row items-center justify-between">
+                <CardTitle className="text-base flex items-center gap-2">
+                  <History className="h-4 w-4 text-primary" /> Approvals & Recent Audit Activity
+                </CardTitle>
+                <Link to="/audit" className="text-xs font-medium text-primary hover:underline flex items-center gap-1">
+                  Approvals <ArrowRight className="h-3 w-3" />
+                </Link>
+              </CardHeader>
+              <CardContent className="space-y-3 text-xs">
+                {ws && (
+                  <div className="flex items-center justify-between rounded-lg border bg-muted/40 p-2.5">
+                    <div className="flex items-center gap-2">
+                      <ClipboardCheck className="h-4 w-4 text-primary" />
+                      <span>Active Worksheet v{ws.version_number}</span>
+                    </div>
+                    <Badge variant={ws.is_stale ? 'warning' : 'outline'}>
+                      {ws.workflow_status}{ws.is_stale ? ' (STALE)' : ''}
+                    </Badge>
+                  </div>
+                )}
+                {(historyQuery.data?.events ?? []).length === 0 ? (
+                  <p className="text-muted-foreground">No workflow audit events recorded for this period yet.</p>
+                ) : (
+                  <div className="divide-y">
+                    {historyQuery.data!.events.slice(0, 4).map((ev) => (
+                      <div key={ev.id} className="py-1.5 flex items-center justify-between gap-2">
+                        <span className="truncate">
+                          <strong className="font-mono">{ev.event_type}</strong> · {ev.message}
+                        </span>
+                        <span className="text-muted-foreground shrink-0">
+                          {new Date(ev.created_at).toLocaleDateString()}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </CardContent>
+            </Card>
+          </div>
+
+          {/* Core Architectural Guarantee */}
+          <Card className="border-emerald-200 bg-emerald-50/50 dark:border-emerald-900 dark:bg-emerald-950/20">
+            <CardContent className="py-3.5 flex flex-wrap items-center justify-between gap-3 text-xs">
+              <div className="flex items-center gap-2">
+                <ShieldCheck className="h-4 w-4 text-primary shrink-0" />
+                <span>
+                  <strong>Deterministic Engine Guarantee:</strong> AI handles multimodal extraction only; all emissions math runs in Python <code className="font-mono">Decimal</code> against approved emission factor sets.
+                </span>
+              </div>
+              <div className="flex gap-2">
+                <Button variant="outline" size="sm" asChild>
+                  <Link to="/ledger"><BookOpen className="mr-1.5 h-3.5 w-3.5" /> Ledger</Link>
+                </Button>
+                <Button variant="outline" size="sm" asChild>
+                  <Link to="/analytics"><Activity className="mr-1.5 h-3.5 w-3.5" /> Analytics</Link>
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
+        </>
+      )}
     </div>
   )
 }

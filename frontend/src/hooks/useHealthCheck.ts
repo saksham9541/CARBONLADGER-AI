@@ -1,5 +1,5 @@
-import { useState, useEffect } from 'react'
-import { api } from '@/lib/api'
+import { useQuery } from '@tanstack/react-query'
+import { api, apiOrThrow } from '@/lib/api'
 
 export interface HealthStatus {
   status: 'ok' | 'degraded' | 'error'
@@ -10,30 +10,16 @@ export interface HealthStatus {
 }
 
 export function useHealthCheck() {
-  const [health, setHealth] = useState<HealthStatus | null>(null)
-  const [loading, setLoading] = useState(true)
-  const [error, setError] = useState<string | null>(null)
+  const query = useQuery({
+    queryKey: ['health'],
+    queryFn: () => apiOrThrow(api.get<HealthStatus>('/api/health')),
+    staleTime: 30_000,
+    retry: false,
+  })
 
-  useEffect(() => {
-    let cancelled = false
-
-    async function check() {
-      setLoading(true)
-      setError(null)
-      const result = await api.get<HealthStatus>('/api/health')
-      if (!cancelled) {
-        if (result.error) {
-          setError(result.error)
-        } else if (result.data) {
-          setHealth(result.data)
-        }
-        setLoading(false)
-      }
-    }
-
-    check()
-    return () => { cancelled = true }
-  }, [])
-
-  return { health, loading, error }
+  return {
+    health: query.data ?? null,
+    loading: query.isLoading,
+    error: query.error instanceof Error ? query.error.message : null,
+  }
 }
