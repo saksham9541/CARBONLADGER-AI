@@ -9,11 +9,18 @@ from __future__ import annotations
 import uuid
 from uuid import UUID
 from datetime import date, datetime
-from typing import Optional
+from typing import Any, Dict, List, Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from app.models.enums import ReportingPeriodStatus
+
+
+class CoverageConfig(BaseModel):
+    frequency: Literal["monthly", "quarterly", "annual", "custom"] = "monthly"
+    not_applicable_months: List[str] = Field(default_factory=list)
+    expected_categories: List[str] = Field(default_factory=list)
+    expected_intervals: Optional[List[Dict[str, str]]] = None
 
 
 class ReportingPeriodCreate(BaseModel):
@@ -21,6 +28,7 @@ class ReportingPeriodCreate(BaseModel):
     start_date: date = Field(..., description="Start of reporting interval")
     end_date: date = Field(..., description="End of reporting interval")
     boundary_id: Optional[UUID] = Field(None, description="Optional reporting boundary ID")
+    coverage_config: Optional[CoverageConfig] = Field(None, description="Configurable evidence coverage settings")
 
     @model_validator(mode="after")
     def validate_date_order(self) -> "ReportingPeriodCreate":
@@ -34,6 +42,7 @@ class ReportingPeriodUpdate(BaseModel):
     start_date: Optional[date] = None
     end_date: Optional[date] = None
     status: Optional[ReportingPeriodStatus] = None
+    coverage_config: Optional[CoverageConfig] = None
 
 
 class ReportingPeriodResponse(BaseModel):
@@ -44,6 +53,7 @@ class ReportingPeriodResponse(BaseModel):
     start_date: date
     end_date: date
     status: str
+    coverage_config: Optional[Dict[str, Any]] = None
     created_at: datetime
     updated_at: datetime
 

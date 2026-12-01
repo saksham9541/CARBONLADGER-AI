@@ -2,11 +2,30 @@
 CarbonLedger AI — Services Package
 """
 
+from app.services.approval_workflow import (
+    WorkflowError,
+    WorkflowPermissionError,
+    WorkflowStateError,
+    WorkflowValidationError,
+    accept_review,
+    approve_worksheet,
+    finalize_worksheet,
+    mark_submitted_worksheets_stale,
+    reject_worksheet,
+    reopen_gap,
+    request_changes,
+    resolve_gap,
+    submit_worksheet,
+)
 from app.services.calculation_engine import (
     CALC_ENGINE_VERSION,
     ROUNDING_POLICY,
     execute_calculation_run,
     mark_calculations_stale_for_activity,
+)
+from app.services.evidence_gap_detector import (
+    compute_period_coverage,
+    scan_reporting_period_gaps,
 )
 from app.services.duplicate_detector import (
     apply_duplicate_detection,
@@ -65,4 +84,19 @@ __all__ = [
     "LOCATOR_UNAVAILABLE",
     "detect_duplicates_for_record",
     "apply_duplicate_detection",
+    "scan_reporting_period_gaps",
+    "compute_period_coverage",
+    "resolve_gap",
+    "reopen_gap",
+    "submit_worksheet",
+    "accept_review",
+    "request_changes",
+    "approve_worksheet",
+    "reject_worksheet",
+    "finalize_worksheet",
+    "mark_submitted_worksheets_stale",
+    "WorkflowError",
+    "WorkflowPermissionError",
+    "WorkflowStateError",
+    "WorkflowValidationError",
 ]

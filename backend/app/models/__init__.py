@@ -7,6 +7,7 @@ Exposes all models for Alembic migrations and database operations.
 from app.core.database import Base
 from app.models.enums import (
     ActivityRecordStatus,
+    ApprovalActionType,
     ApprovalDecision,
     CalculationResultStatus,
     CalculationRunStatus,
@@ -14,6 +15,7 @@ from app.models.enums import (
     ConversionStatus,
     DuplicateReviewStatus,
     EvidenceFileType,
+    EvidenceGapStatus,
     ExceptionFlagType,
     ExceptionStatus,
     ExtractionJobStatus,
@@ -22,6 +24,9 @@ from app.models.enums import (
     FactorOwnershipScope,
     FactorSetStatus,
     FactorVersionStatus,
+    GapIssueType,
+    GapResolutionType,
+    GapSeverity,
     MembershipStatus,
     ReportingPeriodStatus,
     ReportStatus,
@@ -30,6 +35,7 @@ from app.models.enums import (
     UserRole,
     VerificationStatus,
     WorksheetStatus,
+    WorksheetWorkflowStatus,
 )
 from app.models.organization import (
     Facility,
@@ -64,6 +70,13 @@ from app.models.report import (
     Report,
     ReportApproval,
 )
+from app.models.workflow import (
+    ApprovalDecisionRecord,
+    ApprovalRequest,
+    EvidenceGap,
+    GapResolution,
+    WorkflowEvent,
+)
 from app.models.audit import AuditEvent
 
 __all__ = [
@@ -86,6 +99,12 @@ __all__ = [
     "FactorMatchOutcome",
     "CalculationRunStatus",
     "CalculationResultStatus",
+    "GapIssueType",
+    "GapSeverity",
+    "EvidenceGapStatus",
+    "GapResolutionType",
+    "WorksheetWorkflowStatus",
+    "ApprovalActionType",
     "FactorVersionStatus",
     "WorksheetStatus",
     "ExceptionFlagType",
@@ -115,6 +134,11 @@ __all__ = [
     "CalculationLog",
     "WorksheetVersion",
     "EvidenceException",
+    "EvidenceGap",
+    "GapResolution",
+    "ApprovalRequest",
+    "ApprovalDecisionRecord",
+    "WorkflowEvent",
     "Report",
     "ReportApproval",
     "AuditEvent",

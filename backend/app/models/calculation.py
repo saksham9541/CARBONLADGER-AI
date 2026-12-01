@@ -34,6 +34,7 @@ from app.models.enums import (
     ExceptionFlagType,
     ExceptionStatus,
     WorksheetStatus,
+    WorksheetWorkflowStatus,
 )
 
 
@@ -301,6 +302,35 @@ class WorksheetVersion(Base):
     status: Mapped[str] = mapped_column(
         String(50), default=WorksheetStatus.DRAFT.value, nullable=False
     )
+    workflow_status: Mapped[str] = mapped_column(
+        String(50), default=WorksheetWorkflowStatus.DRAFT.value, nullable=False
+    )
+    calculation_run_id: Mapped[Optional[uuid.UUID]] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("calculation_runs.id", ondelete="SET NULL"),
+        nullable=True,
+        index=True,
+    )
+    is_stale: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    stale_reason: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    enforce_separation_of_duties: Mapped[bool] = mapped_column(
+        Boolean, default=True, nullable=False
+    )
+    submitted_by: Mapped[Optional[uuid.UUID]] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("user_profiles.id", ondelete="SET NULL"), nullable=True
+    )
+    submitted_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    approved_by: Mapped[Optional[uuid.UUID]] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("user_profiles.id", ondelete="SET NULL"), nullable=True
+    )
+    approved_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    finalized_by: Mapped[Optional[uuid.UUID]] = mapped_column(
+        Uuid(as_uuid=True), ForeignKey("user_profiles.id", ondelete="SET NULL"), nullable=True
+    )
+    finalized_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True), nullable=True)
+    snapshot_data: Mapped[Optional[Dict[str, Any]]] = mapped_column(
+        JSONB().with_variant(JSON(), "sqlite"), nullable=True
+    )
     created_by: Mapped[Optional[uuid.UUID]] = mapped_column(
         Uuid(as_uuid=True), ForeignKey("user_profiles.id", ondelete="SET NULL"), nullable=True
     )
@@ -310,6 +340,7 @@ class WorksheetVersion(Base):
 
     __table_args__ = (
         Index("ix_worksheet_versions_period", "org_id", "period_id", "version_number"),
+        Index("ix_worksheet_versions_workflow", "org_id", "period_id", "workflow_status"),
     )
 
 

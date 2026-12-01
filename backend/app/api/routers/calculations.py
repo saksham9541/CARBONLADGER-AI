@@ -47,6 +47,7 @@ from app.schemas.calculations import (
     PaginatedCalculationRunResponse,
     SelectManualFactorRequest,
 )
+from app.services.approval_workflow import mark_submitted_worksheets_stale
 from app.services.calculation_engine import (
     execute_calculation_run,
     mark_calculations_stale_for_activity,
@@ -188,6 +189,15 @@ def run_calculations(
         allow_unverified_override=payload.allow_unverified_override,
         override_reason=payload.override_reason,
     )
+    if payload.reporting_period_id is not None:
+        mark_submitted_worksheets_stale(
+            db,
+            org_id=payload.organization_id,
+            period_id=payload.reporting_period_id,
+            reason=f"New calculation run ({run.id}) executed after submission.",
+            actor_id=current_user.id,
+            commit=True,
+        )
     return _to_run_response(run)
 
 
@@ -402,6 +412,14 @@ def select_manual_factor(
         db,
         record.id,
         reason=f"Manual emission factor '{factor.factor_id}' selected: {payload.reason.strip()}",
+    )
+    mark_submitted_worksheets_stale(
+        db,
+        org_id=record.org_id,
+        period_id=record.period_id,
+        reason=f"Manual emission factor changed on activity '{record.id}'.",
+        actor_id=current_user.id,
+        commit=False,
     )
 
     db.add(

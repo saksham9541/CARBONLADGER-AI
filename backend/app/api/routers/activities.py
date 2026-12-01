@@ -63,6 +63,7 @@ from app.schemas.ledger import (
     PaginatedActivityResponse,
     ParsedLocatorDetail,
 )
+from app.services.approval_workflow import mark_submitted_worksheets_stale
 from app.services.calculation_engine import mark_calculations_stale_for_activity
 from app.services.duplicate_detector import apply_duplicate_detection
 from app.services.normalization import (
@@ -909,6 +910,14 @@ def update_activity_record(
         record.id,
         reason=f"Activity record corrected (rev {int(max_rev) + 1}): {payload.reason}",
     )
+    mark_submitted_worksheets_stale(
+        db,
+        org_id=record.org_id,
+        period_id=record.period_id,
+        reason=f"Activity record corrected (rev {int(max_rev) + 1}): {payload.reason}",
+        actor_id=current_user.id,
+        commit=False,
+    )
 
     db.commit()
 
@@ -1075,6 +1084,14 @@ def verify_activity_record(
         db,
         record.id,
         reason="Activity verification status updated; recalculate period emissions.",
+    )
+    mark_submitted_worksheets_stale(
+        db,
+        org_id=record.org_id,
+        period_id=record.period_id,
+        reason="Activity verification status updated after submission.",
+        actor_id=current_user.id,
+        commit=False,
     )
 
     db.commit()

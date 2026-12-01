@@ -7,9 +7,11 @@ from app.api.routers import (
     calculations,
     evidence,
     factors,
+    gaps,
     health,
     organizations,
     reporting_periods,
+    worksheets,
 )
 
 __all__ = [
@@ -17,7 +19,9 @@ __all__ = [
     "calculations",
     "evidence",
     "factors",
+    "gaps",
     "health",
     "organizations",
     "reporting_periods",
+    "worksheets",
 ]

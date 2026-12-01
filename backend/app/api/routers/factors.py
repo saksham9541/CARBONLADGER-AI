@@ -43,6 +43,7 @@ from app.schemas.factors import (
     PaginatedEmissionFactorResponse,
     PaginatedEmissionFactorSetResponse,
 )
+from app.services.approval_workflow import mark_submitted_worksheets_stale
 from app.services.factor_registry import (
     approve_factor_set,
     archive_factor_set,
@@ -487,6 +488,15 @@ def approve_factor_set_endpoint(
 ) -> EmissionFactorSetResponse:
     fs = _get_factor_set_with_rbac(db, set_id, current_user, APPROVE_ROLES, allow_public_read=False)
     updated = approve_factor_set(db, fs, current_user.id, comments=payload.comments if payload else None)
+    if updated.org_id is not None:
+        mark_submitted_worksheets_stale(
+            db,
+            org_id=updated.org_id,
+            period_id=None,
+            reason=f"Emission factor set '{updated.set_name}' ({updated.version}) approved.",
+            actor_id=current_user.id,
+            commit=True,
+        )
     cnt = db.execute(select(func.count()).where(EmissionFactor.factor_set_id == updated.id)).scalar_one()
     return _to_factor_set_response(updated, cnt)
 
@@ -505,5 +515,14 @@ def archive_factor_set_endpoint(
 ) -> EmissionFactorSetResponse:
     fs = _get_factor_set_with_rbac(db, set_id, current_user, APPROVE_ROLES, allow_public_read=False)
     updated = archive_factor_set(db, fs, current_user.id, comments=payload.comments if payload else None)
+    if updated.org_id is not None:
+        mark_submitted_worksheets_stale(
+            db,
+            org_id=updated.org_id,
+            period_id=None,
+            reason=f"Emission factor set '{updated.set_name}' ({updated.version}) archived.",
+            actor_id=current_user.id,
+            commit=True,
+        )
     cnt = db.execute(select(func.count()).where(EmissionFactor.factor_set_id == updated.id)).scalar_one()
     return _to_factor_set_response(updated, cnt)

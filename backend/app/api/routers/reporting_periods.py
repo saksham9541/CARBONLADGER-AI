@@ -60,6 +60,7 @@ def create_reporting_period(
         start_date=payload.start_date,
         end_date=payload.end_date,
         boundary_id=payload.boundary_id,
+        coverage_config=payload.coverage_config.model_dump() if payload.coverage_config else None,
     )
     db.add(period)
     db.commit()
@@ -157,6 +158,8 @@ def update_reporting_period(
         period.end_date = payload.end_date
     if payload.status is not None:
         period.status = payload.status.value
+    if payload.coverage_config is not None:
+        period.coverage_config = payload.coverage_config.model_dump()
 
     db.commit()
     db.refresh(period)
