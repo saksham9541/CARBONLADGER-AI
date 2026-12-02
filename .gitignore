@@ -65,6 +65,12 @@ test_storage_ledger/
 backend/test_storage_ledger/
 test_storage_phase6/
 backend/test_storage_phase6/
+test_storage_phase*/
+backend/test_storage_phase*/
+test_storage_e2e/
+backend/test_storage_e2e/
+backend/test_storage_qa/
+.coverage*
 *.db
 *.sqlite
 *.sqlite3

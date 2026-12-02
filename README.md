@@ -169,7 +169,9 @@ npm run dev
 
 ---
 
-## Architecture
+## Testing & Quality Assurance
+
+See [TESTING.md](./TESTING.md) for complete Windows PowerShell commands covering backend unit/integration/E2E tests, coverage reports, `flake8`/`mypy`, frontend Vitest & build checks, and CI gates.
 
 See [ARCHITECTURE.md](./ARCHITECTURE.md) for:
 - Full data flow diagram

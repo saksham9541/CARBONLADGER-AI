@@ -103,6 +103,10 @@ OUTSIDER_ID = uuid.UUID("dddddddd-dddd-dddd-dddd-dddddddddddd")
 
 @pytest.fixture(autouse=True)
 def setup_test_db():
+    os.environ["SUPABASE_JWT_SECRET"] = TEST_SECRET
+    os.environ["SUPABASE_JWT_AUDIENCE"] = "authenticated"
+    os.environ["LOCAL_STORAGE_PATH"] = "./test_storage_extraction"
+    get_settings.cache_clear()
     app.dependency_overrides[get_db] = _override_get_db
     Base.metadata.drop_all(bind=_engine)
     Base.metadata.create_all(bind=_engine)
@@ -443,11 +447,10 @@ class TestSecurityTenantIsolationAndRBAC:
 
 
 class TestNexusClientResilience:
-    """Tests retry/backoff on 429 and fallback on model denial."""
+    """Tests retry/backoff, malformed JSON, timeout, auth/provider errors, unexpected responses, and secret safety."""
 
     @patch("httpx.Client.post")
     def test_retry_on_429_rate_limit(self, mock_post):
-        # 1st call 429, 2nd call 200
         resp_429 = MagicMock()
         resp_429.status_code = 429
         resp_429.text = "Rate limit exceeded"
@@ -461,21 +464,116 @@ class TestNexusClientResilience:
         mock_post.side_effect = [resp_429, resp_200]
 
         client_inst = NexusClient(api_key="test-key", max_retries=2)
-        with patch("time.sleep"):  # Speed up test
+        with patch("time.sleep"):
             res = client_inst.chat_completion(messages=[{"role": "user", "content": "hi"}])
         assert res["data"] == {"status": "ok"}
         assert mock_post.call_count == 2
 
+    @patch("httpx.Client.post")
+    def test_malformed_json_and_unexpected_response_format_rejected(self, mock_post):
+        resp_bad_json = MagicMock()
+        resp_bad_json.status_code = 200
+        resp_bad_json.json.return_value = {
+            "choices": [{"message": {"content": "NOT_VALID_JSON_AT_ALL {{"}}],
+        }
+        mock_post.return_value = resp_bad_json
 
+        client_inst = NexusClient(api_key="test-secret-do-not-leak", max_retries=1)
+        with pytest.raises(NexusAPIError) as exc_info:
+            client_inst.chat_completion(messages=[{"role": "user", "content": "extract"}])
+        assert exc_info.value.status_code == 502
+        assert "test-secret-do-not-leak" not in str(exc_info.value)
+
+        # Unexpected structure (no choices / non-JSON response)
+        resp_weird = MagicMock()
+        resp_weird.status_code = 200
+        resp_weird.json.return_value = {"unexpected_top_key": []}
+        mock_post.return_value = resp_weird
+        with pytest.raises(NexusAPIError) as exc_weird:
+            client_inst.chat_completion(messages=[{"role": "user", "content": "extract"}])
+        assert exc_weird.value.status_code == 502
+
+    @patch("httpx.Client.post")
+    def test_timeout_auth_failure_and_provider_unavailable_never_leak_key_or_create_records(self, mock_post):
+        import httpx
+
+        secret_sentinel = "nexus-sentinel-secret-987654"
+        client_inst = NexusClient(api_key=secret_sentinel, max_retries=2)
+
+        # 1. Timeout handling
+        mock_post.side_effect = httpx.TimeoutException("Read timed out")
+        with patch("time.sleep"):
+            with pytest.raises(NexusAPIError) as exc_timeout:
+                client_inst.chat_completion(messages=[{"role": "user", "content": "hi"}])
+        assert exc_timeout.value.status_code == 502
+        assert secret_sentinel not in str(exc_timeout.value)
+
+        # 2. Authentication / 401 model denial across fallback models
+        resp_401 = MagicMock()
+        resp_401.status_code = 401
+        resp_401.text = "Invalid API key"
+        mock_post.side_effect = None
+        mock_post.return_value = resp_401
+        with pytest.raises(NexusAPIError) as exc_auth:
+            client_inst.chat_completion(messages=[{"role": "user", "content": "hi"}])
+        assert exc_auth.value.status_code == 502
+        assert secret_sentinel not in str(exc_auth.value)
+
+        # 3. Provider 503 exhausted retries
+        resp_503 = MagicMock()
+        resp_503.status_code = 503
+        resp_503.text = "Service temporarily unavailable"
+        mock_post.return_value = resp_503
+        with patch("time.sleep"):
+            with pytest.raises(NexusAPIError) as exc_503:
+                client_inst.chat_completion(messages=[{"role": "user", "content": "hi"}])
+        assert secret_sentinel not in str(exc_503.value)
+
+    def test_failed_extraction_creates_zero_records_and_hides_key(self):
+        secret_sentinel = "nexus-sentinel-secret-987654"
+        pdf_bytes = generate_synthetic_text_pdf()
+        up = client.post(
+            f"/api/organizations/{ORG_1_ID}/evidence/upload",
+            files={"file": ("failed_extract.pdf", pdf_bytes, "application/pdf")},
+            headers=auth_header(ANALYST_ID, "analyst@tata.com"),
+        )
+        assert up.status_code == 201
+        file_id = up.json()["file"]["id"]
+
+        with patch.object(
+            NexusClient,
+            "chat_completion",
+            side_effect=NexusAPIError("Provider unavailable", status_code=503),
+        ):
+            ext = client.post(
+                f"/api/organizations/{ORG_1_ID}/evidence/{file_id}/extract",
+                headers=auth_header(ANALYST_ID, "analyst@tata.com"),
+            )
+        assert ext.status_code in (502, 503)
+        assert secret_sentinel not in ext.text
+
+        acts = client.get(
+            f"/api/organizations/{ORG_1_ID}/evidence/{file_id}/activities",
+            headers=auth_header(ANALYST_ID, "analyst@tata.com"),
+        )
+        assert acts.status_code == 200
+        assert acts.json() == []
+
+
+@pytest.mark.live_nexus
+@pytest.mark.skipif(
+    os.environ.get("RUN_LIVE_NEXUS_TESTS") != "1" or not os.environ.get("NEXUS_API_KEY"),
+    reason="Live Nexus integration test disabled by default; set RUN_LIVE_NEXUS_TESTS=1 and NEXUS_API_KEY to run.",
+)
 class TestLiveNexusAPISmoke:
-    """Live smoke test executing a real call to Navigate Labs Nexus API."""
+    """Optional manually-enabled live smoke test reading NEXUS_API_KEY from env."""
 
     def test_live_nexus_api_connectivity_and_json_parsing(self):
-        live_key = "sk-XkrJM-vNhKTZRV0rv3SXkQ"
+        live_key = os.environ["NEXUS_API_KEY"]
         client_inst = NexusClient(
             api_key=live_key,
-            base_url="https://nexusapi.navigatelabs.ai/v1",
-            extraction_model="nova-micro",
+            base_url=os.environ.get("NEXUS_BASE_URL", "https://nexusapi.navigatelabs.ai/v1"),
+            extraction_model=os.environ.get("NEXUS_EXTRACTION_MODEL", "nova-micro"),
             timeout_seconds=20.0,
             max_retries=2,
         )
@@ -491,8 +589,7 @@ class TestLiveNexusAPISmoke:
         ]
 
         res = client_inst.chat_completion(messages=messages, temperature=0.0)
-        assert res["model_used"] == "nova-micro"
         assert "data" in res
         data = res["data"]
-        assert data.get("quantity") == 4500 or data.get("quantity") == 4500.0
-        assert data.get("unit") == "kWh" or "kwh" in str(data.get("unit")).lower()
+        assert data.get("quantity") in (4500, 4500.0)
+        assert "kwh" in str(data.get("unit")).lower()

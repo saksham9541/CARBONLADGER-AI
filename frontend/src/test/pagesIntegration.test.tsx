@@ -13,10 +13,14 @@ function setupBaseApiMocks({
   role = 'analyst',
   wsStale = false,
   gapError = false,
+  analyticsError = false,
+  emptyInventory = false,
 }: {
   role?: 'admin' | 'analyst' | 'auditor'
   wsStale?: boolean
   gapError?: boolean
+  analyticsError?: boolean
+  emptyInventory?: boolean
 } = {}) {
   const userId = role === 'auditor' ? AUDITOR_ID : ANALYST_ID
 
@@ -366,6 +370,37 @@ function setupBaseApiMocks({
       )
     }
     if (url.includes('/api/analytics/overview')) {
+      if (analyticsError) {
+        return new Response(JSON.stringify({ detail: 'Simulated analytics outage' }), { status: 500 })
+      }
+      if (emptyInventory) {
+        return new Response(
+          JSON.stringify({
+            org_id: ORG_ID,
+            reporting_period_id: PERIOD_ID,
+            period_name: 'Q1 2026',
+            is_approved_baseline: false,
+            classification_version: 'ghg-protocol-v1',
+            total_emissions_kg_co2e: '0',
+            total_emissions_t_co2e: '0',
+            scope1_t_co2e: '0',
+            scope2_t_co2e: '0',
+            scope3_t_co2e: '0',
+            unclassified_t_co2e: '0',
+            scope1_pct: '0',
+            scope2_pct: '0',
+            scope3_pct: '0',
+            record_count: 0,
+            unclassified_count: 0,
+            unclassified_activity_ids: [],
+            excluded_duplicate_count: 0,
+            completeness_pct: '0',
+            open_critical_gaps: 0,
+            data_quality_warnings: [],
+          }),
+          { status: 200 },
+        )
+      }
       return new Response(
         JSON.stringify({
           org_id: ORG_ID,
@@ -708,7 +743,10 @@ function setupBaseApiMocks({
         { status: 200 },
       )
     }
-    if (url.includes('/api/reports')) {
+    if (url.includes('/api/reports') && !url.includes('/api/reports/rep-1')) {
+      if (emptyInventory) {
+        return new Response(JSON.stringify([]), { status: 200 })
+      }
       return new Response(
         JSON.stringify([
           {
@@ -989,5 +1027,46 @@ describe('Phase 10 Audit Reports, Narrative & Voice Summary Integration', () => 
     fireEvent.click(genBtn)
     expect(await screen.findByText(/Generate Audit Report Package/i)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: /Generate Audit Package/i })).toBeInTheDocument()
+  })
+})
+
+describe('Phase 11 Frontend QA: Protected Routes, Empty/Loading & Error States', () => {
+  beforeEach(() => {
+    vi.restoreAllMocks()
+    localStorage.clear()
+  })
+
+  it('requires authentication on protected pages when logged out', async () => {
+    setAuthToken(null)
+    setupBaseApiMocks({ role: 'analyst' })
+
+    renderWithProviders(<App />, { initialEntries: ['/analytics'] })
+
+    expect(await screen.findByText(/Sign In Required/i)).toBeInTheDocument()
+    expect(screen.getAllByRole('button', { name: /Connect Session Token/i }).length).toBeGreaterThan(0)
+  })
+
+  it('renders Analytics error banner and retry button on API failure', async () => {
+    setAuthToken(createTestJwt(ANALYST_ID, 'analyst@alpha.com'))
+    setupBaseApiMocks({ role: 'analyst', analyticsError: true })
+
+    renderWithProviders(<App />, { initialEntries: ['/analytics'] })
+
+    await screen.findAllByRole('option', { name: /Q1 2026/i })
+    expect(await screen.findByText(/Simulated analytics outage/i)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Retry/i })).toBeInTheDocument()
+  })
+
+  it('renders honest empty states on Analytics and Reports when backend has zero records', async () => {
+    setAuthToken(createTestJwt(ANALYST_ID, 'analyst@alpha.com'))
+    setupBaseApiMocks({ role: 'analyst', emptyInventory: true })
+
+    renderWithProviders(<App />, { initialEntries: ['/analytics'] })
+    await screen.findAllByRole('option', { name: /Q1 2026/i })
+    expect(await screen.findByText(/No calculation results in this period/i)).toBeInTheDocument()
+
+    renderWithProviders(<App />, { initialEntries: ['/reports'] })
+    await screen.findAllByRole('option', { name: /Q1 2026/i })
+    expect(await screen.findByText(/No generated audit reports yet/i)).toBeInTheDocument()
   })
 })

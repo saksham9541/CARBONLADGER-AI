@@ -40,6 +40,7 @@ from app.schemas.evidence import (
 )
 from app.schemas.extraction import ExtractionResultResponse
 from app.services.extraction_service import run_nexus_extraction
+from app.services.nexus_client import NexusAPIError
 from app.services.file_validator import (
     FileValidationError,
     UnsupportedMediaTypeError,
@@ -397,7 +398,10 @@ def extract_evidence_file(
     storage: StorageBackend = Depends(get_storage_service),
 ) -> ExtractionResultResponse:
     file_rec = _get_evidence_or_404(db, org_id, file_id)
-    return run_nexus_extraction(db=db, evidence_file=file_rec, storage=storage)
+    try:
+        return run_nexus_extraction(db=db, evidence_file=file_rec, storage=storage)
+    except NexusAPIError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.message) from exc
 
 
 @router.get(

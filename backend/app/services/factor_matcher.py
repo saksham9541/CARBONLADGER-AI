@@ -60,6 +60,24 @@ def normalize_geography(geo: Optional[str]) -> str:
     return GEOGRAPHY_ALIASES.get(tok, geo.strip().upper())
 
 
+def _normalize_scope_token(scope: Optional[str]) -> str:
+    if not scope:
+        return ""
+    tok = str(scope).strip().lower().replace("-", "_").replace(" ", "_")
+    mapping = {
+        "1": "1",
+        "scope_1": "1",
+        "scope1": "1",
+        "2": "2",
+        "scope_2": "2",
+        "scope2": "2",
+        "3": "3",
+        "scope_3": "3",
+        "scope3": "3",
+    }
+    return mapping.get(tok, tok)
+
+
 def serialize_factor_candidate(factor: EmissionFactor) -> Dict[str, Any]:
     return {
         "id": str(factor.id),
@@ -161,7 +179,9 @@ def _evaluate_candidate_eligibility(
         )
 
     # 2. Scope check (only when activity explicitly specifies scope)
-    if context["scope"] and str(factor.scope).strip() != str(context["scope"]).strip():
+    ctx_scope = _normalize_scope_token(context["scope"])
+    fac_scope = _normalize_scope_token(factor.scope)
+    if ctx_scope and ctx_scope != "unclassified" and fac_scope != ctx_scope:
         reasons.append(
             f"Scope mismatch on '{factor.factor_id}': factor is Scope {factor.scope}, activity requires Scope {context['scope']}."
         )
@@ -222,7 +242,7 @@ def _evaluate_candidate_eligibility(
         status_flags.append(FactorMatchOutcome.INCOMPATIBLE_UNIT.value)
         reasons.append(exc.message)
 
-    scope_match = (not context["scope"] or str(factor.scope).strip() == str(context["scope"]).strip())
+    scope_match = (not ctx_scope or ctx_scope == "unclassified" or fac_scope == ctx_scope)
     fully_eligible = is_approved and scope_match and geo_match and year_match and (not date_expired) and unit_compatible
 
     return {
