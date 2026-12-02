@@ -87,21 +87,22 @@ def verify_supabase_jwt(token: str) -> Dict[str, Any]:
             headers={"WWW-Authenticate": "Bearer"},
         ) from exc
 
+    current_settings = get_settings()
     alg = unverified_header.get("alg", "HS256")
     kid = unverified_header.get("kid")
 
     options = {
         "verify_signature": True,
         "verify_exp": True,
-        "verify_aud": bool(settings.supabase_jwt_audience),
+        "verify_aud": bool(current_settings.supabase_jwt_audience),
     }
 
     try:
         if alg in ("RS256", "ES256"):
             # Asymmetric verification via JWKS
-            jwks_url = settings.supabase_jwks_url
-            if not jwks_url and settings.supabase_url:
-                jwks_url = f"{settings.supabase_url.rstrip('/')}/auth/v1/.well-known/jwks.json"
+            jwks_url = current_settings.supabase_jwks_url
+            if not jwks_url and current_settings.supabase_url:
+                jwks_url = f"{current_settings.supabase_url.rstrip('/')}/auth/v1/.well-known/jwks.json"
 
             if not jwks_url and not jwks_cache.cached_keys:
                 raise HTTPException(
@@ -122,19 +123,19 @@ def verify_supabase_jwt(token: str) -> Dict[str, Any]:
                 token,
                 public_key.to_pem().decode("utf-8") if hasattr(public_key, "to_pem") else public_key,
                 algorithms=[alg],
-                audience=settings.supabase_jwt_audience or None,
-                issuer=settings.supabase_jwt_issuer or None,
+                audience=current_settings.supabase_jwt_audience or None,
+                issuer=current_settings.supabase_jwt_issuer or None,
                 options=options,
             )
         else:
             # Symmetric verification via secret
-            secret = settings.supabase_jwt_secret or settings.secret_key
+            secret = current_settings.supabase_jwt_secret or current_settings.secret_key
             payload = jwt.decode(
                 token,
                 secret,
                 algorithms=["HS256"],
-                audience=settings.supabase_jwt_audience or None,
-                issuer=settings.supabase_jwt_issuer or None,
+                audience=current_settings.supabase_jwt_audience or None,
+                issuer=current_settings.supabase_jwt_issuer or None,
                 options=options,
             )
 

@@ -136,6 +136,8 @@ def setup_qa_db():
     os.environ["SUPABASE_JWT_AUDIENCE"] = "authenticated"
     os.environ["LOCAL_STORAGE_PATH"] = "./test_storage_qa"
     get_settings.cache_clear()
+    import app.services.storage as _storage_mod
+    _storage_mod._storage_singleton = None
     app.dependency_overrides[get_db] = _override_get_db
     Base.metadata.drop_all(bind=_engine)
     Base.metadata.create_all(bind=_engine)
