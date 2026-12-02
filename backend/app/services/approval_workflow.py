@@ -42,6 +42,7 @@ from app.models.workflow import (
     WorkflowEvent,
 )
 from app.services.evidence_gap_detector import compute_period_coverage, scan_reporting_period_gaps
+from app.services.scope_classifier import lock_classifications_for_finalized_period
 
 
 class WorkflowError(Exception):
@@ -1084,6 +1085,7 @@ def finalize_worksheet(
 
     req.status = WorksheetWorkflowStatus.FINALIZED.value
     period.status = ReportingPeriodStatus.LOCKED.value
+    lock_classifications_for_finalized_period(db, org_id=worksheet.org_id, period_id=period.id)
 
     db.add(
         ApprovalDecisionRecord(

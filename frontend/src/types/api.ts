@@ -87,3 +87,203 @@ export interface EvidenceActivitySummary {
   created_at: string
   updated_at: string
 }
+
+export interface AnalyticsOverviewResponse {
+  org_id: string
+  reporting_period_id?: string | null
+  period_name?: string | null
+  calculation_run_id?: string | null
+  worksheet_version_id?: string | null
+  worksheet_workflow_status?: string | null
+  is_approved_baseline: boolean
+  classification_version: string
+  total_emissions_kg_co2e: string
+  total_emissions_t_co2e: string
+  scope1_t_co2e: string
+  scope2_t_co2e: string
+  scope3_t_co2e: string
+  unclassified_t_co2e: string
+  scope1_pct: string
+  scope2_pct: string
+  scope3_pct: string
+  record_count: number
+  unclassified_count: number
+  unclassified_activity_ids: string[]
+  excluded_duplicate_count: number
+  completeness_pct: string
+  open_critical_gaps: number
+  data_quality_warnings: string[]
+}
+
+export interface ScopeShareItem {
+  scope: string
+  kg_co2e: string
+  t_co2e: string
+  pct_of_total: string
+  record_count: number
+}
+
+export interface Scope3CategoryBreakdownItem {
+  category_number: number
+  category_name: string
+  direction: string
+  description: string
+  applicability_status: string
+  justification?: string | null
+  methodology?: string | null
+  classification_version: string
+  reporting_period_id?: string | null
+  updated_at?: string | null
+  kg_co2e: string
+  t_co2e: string
+  pct_of_total: string
+  record_count: number
+}
+
+export interface ScopeBreakdownResponse {
+  org_id: string
+  reporting_period_id?: string | null
+  is_approved_baseline: boolean
+  total_emissions_t_co2e: string
+  scopes: ScopeShareItem[]
+  scope3_categories: Scope3CategoryBreakdownItem[]
+  data_quality_warnings: string[]
+}
+
+export interface MonthlyTrendPoint {
+  month: string
+  total_kg_co2e: string
+  total_t_co2e: string
+  scope1_t_co2e: string
+  scope2_t_co2e: string
+  scope3_t_co2e: string
+  unclassified_t_co2e: string
+  record_count: number
+}
+
+export interface MonthlyTrendResponse {
+  org_id: string
+  reporting_period_id?: string | null
+  is_approved_baseline: boolean
+  points: MonthlyTrendPoint[]
+  data_quality_warnings: string[]
+}
+
+export interface ActivityCategoryBreakdownItem {
+  activity_type: string
+  scope: string
+  kg_co2e: string
+  t_co2e: string
+  pct_of_total: string
+  record_count: number
+  activity_ids: string[]
+}
+
+export interface CategoryBreakdownResponse {
+  org_id: string
+  reporting_period_id?: string | null
+  is_approved_baseline: boolean
+  categories: ActivityCategoryBreakdownItem[]
+  data_quality_warnings: string[]
+}
+
+export interface TopEmissionSourceItem {
+  calculation_result_id: string
+  activity_record_id: string
+  activity_type: string
+  supplier_name?: string | null
+  scope: string
+  scope3_category_number?: number | null
+  factor_name?: string | null
+  factor_version?: string | null
+  evidence_file_id?: string | null
+  source_locator?: string | null
+  kg_co2e: string
+  t_co2e: string
+  pct_of_total: string
+}
+
+export interface TopEmissionSourcesResponse {
+  org_id: string
+  reporting_period_id?: string | null
+  is_approved_baseline: boolean
+  items: TopEmissionSourceItem[]
+  total: number
+  page: number
+  size: number
+  data_quality_warnings: string[]
+}
+
+export interface ReportingPeriodComparisonItem {
+  reporting_period_id: string
+  period_name: string
+  start_date: string
+  end_date: string
+  duration_days: number
+  is_approved_baseline: boolean
+  consolidation_approach: string
+  factor_set_version?: string | null
+  total_t_co2e: string
+  scope1_t_co2e: string
+  scope2_t_co2e: string
+  scope3_t_co2e: string
+  completeness_pct: string
+  unclassified_count: number
+}
+
+export interface ReportingPeriodComparisonResponse {
+  org_id: string
+  periods: ReportingPeriodComparisonItem[]
+  comparison_warnings: string[]
+}
+
+export interface YearOnYearComparisonResponse {
+  org_id: string
+  baseline_available: boolean
+  is_reliable: boolean
+  current_period_id?: string | null
+  current_period_name?: string | null
+  previous_period_id?: string | null
+  previous_period_name?: string | null
+  current_emissions_t_co2e?: string | null
+  previous_emissions_t_co2e?: string | null
+  absolute_change_t_co2e?: string | null
+  percentage_change?: string | null
+  scope_changes: Array<{
+    scope: string
+    current_t_co2e: string
+    previous_t_co2e: string
+    absolute_change_t_co2e: string
+    percentage_change?: string | null
+  }>
+  comparison_warnings: string[]
+}
+
+export interface IntensityMetricResultItem {
+  id: string
+  org_id: string
+  reporting_period_id: string
+  metric_name: string
+  numerator_scope: string
+  numerator_emissions_kg_co2e: string
+  numerator_emissions_t_co2e: string
+  denominator_value?: string | null
+  denominator_unit: string
+  result_kg_co2e_per_unit?: string | null
+  result_t_co2e_per_unit?: string | null
+  result_unit: string
+  status: string
+  status_reason?: string | null
+  is_verified: boolean
+  source_evidence_id?: string | null
+  source_reference?: string | null
+  methodology?: string | null
+  created_at: string
+}
+
+export interface IntensityMetricsResponse {
+  org_id: string
+  reporting_period_id?: string | null
+  metrics: IntensityMetricResultItem[]
+  data_quality_warnings: string[]
+}

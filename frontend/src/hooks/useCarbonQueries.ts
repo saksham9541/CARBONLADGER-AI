@@ -4,10 +4,12 @@ import type {
   ActivityLedgerItem,
   ActivityRevision,
   ActivitySourceProvenance,
+  AnalyticsOverviewResponse,
   CalculationLogItem,
   CalculationResultItem,
   CalculationRun,
   CandidateFactor,
+  CategoryBreakdownResponse,
   EmissionFactorSet,
   EmissionFactorSetDetail,
   EvidenceActivitySummary,
@@ -18,11 +20,17 @@ import type {
   ExtractionJobItem,
   FactorPreview,
   GapSummaryResponse,
+  IntensityMetricsResponse,
   LedgerResponse,
+  MonthlyTrendResponse,
   PeriodCoverage,
+  ReportingPeriodComparisonResponse,
+  ScopeBreakdownResponse,
+  TopEmissionSourcesResponse,
   WorksheetApprovalHistoryResponse,
   WorksheetApprovalStatusResponse,
   WorksheetVersionSummary,
+  YearOnYearComparisonResponse,
 } from '@/types/api'
 
 export function useEvidenceFiles(orgId: string, periodId?: string) {
@@ -345,6 +353,128 @@ export function usePeriodAnalyticsBundle(orgId: string, periodId: string) {
   const latestRun = runsQuery.data?.items?.[0] ?? null
   const resultsQuery = useCalculationRunResults(latestRun?.id ?? null)
   return { runsQuery, latestRun, resultsQuery }
+}
+
+function buildAnalyticsQs(
+  orgId: string,
+  periodId?: string,
+  calculationRunId?: string,
+  extra?: Record<string, string>,
+) {
+  const qs = new URLSearchParams()
+  if (orgId) qs.set('organization_id', orgId)
+  if (periodId) qs.set('reporting_period_id', periodId)
+  if (calculationRunId) qs.set('calculation_run_id', calculationRunId)
+  if (extra) {
+    Object.entries(extra).forEach(([k, v]) => qs.set(k, v))
+  }
+  return qs.toString()
+}
+
+export function useAnalyticsOverview(orgId: string, periodId?: string, runId?: string) {
+  return useQuery({
+    queryKey: ['analytics-overview', orgId, periodId || '', runId || ''],
+    queryFn: () =>
+      apiOrThrow(
+        api.get<AnalyticsOverviewResponse>(
+          `/api/analytics/overview?${buildAnalyticsQs(orgId, periodId, runId)}`,
+        ),
+      ),
+    enabled: Boolean(orgId),
+  })
+}
+
+export function useAnalyticsScopeBreakdown(orgId: string, periodId?: string, runId?: string) {
+  return useQuery({
+    queryKey: ['analytics-scope-breakdown', orgId, periodId || '', runId || ''],
+    queryFn: () =>
+      apiOrThrow(
+        api.get<ScopeBreakdownResponse>(
+          `/api/analytics/scope-breakdown?${buildAnalyticsQs(orgId, periodId, runId)}`,
+        ),
+      ),
+    enabled: Boolean(orgId),
+  })
+}
+
+export function useAnalyticsMonthlyTrend(orgId: string, periodId?: string, runId?: string) {
+  return useQuery({
+    queryKey: ['analytics-monthly-trend', orgId, periodId || '', runId || ''],
+    queryFn: () =>
+      apiOrThrow(
+        api.get<MonthlyTrendResponse>(
+          `/api/analytics/monthly-trend?${buildAnalyticsQs(orgId, periodId, runId)}`,
+        ),
+      ),
+    enabled: Boolean(orgId),
+  })
+}
+
+export function useAnalyticsCategoryBreakdown(orgId: string, periodId?: string, runId?: string) {
+  return useQuery({
+    queryKey: ['analytics-category-breakdown', orgId, periodId || '', runId || ''],
+    queryFn: () =>
+      apiOrThrow(
+        api.get<CategoryBreakdownResponse>(
+          `/api/analytics/category-breakdown?${buildAnalyticsQs(orgId, periodId, runId)}`,
+        ),
+      ),
+    enabled: Boolean(orgId),
+  })
+}
+
+export function useAnalyticsTopSources(orgId: string, periodId?: string, runId?: string, page = 1) {
+  return useQuery({
+    queryKey: ['analytics-top-sources', orgId, periodId || '', runId || '', page],
+    queryFn: () =>
+      apiOrThrow(
+        api.get<TopEmissionSourcesResponse>(
+          `/api/analytics/top-emission-sources?${buildAnalyticsQs(orgId, periodId, runId, {
+            page: String(page),
+            size: '10',
+          })}`,
+        ),
+      ),
+    enabled: Boolean(orgId),
+  })
+}
+
+export function useAnalyticsPeriodComparison(orgId: string) {
+  return useQuery({
+    queryKey: ['analytics-period-comparison', orgId],
+    queryFn: () =>
+      apiOrThrow(
+        api.get<ReportingPeriodComparisonResponse>(
+          `/api/analytics/reporting-period-comparison?organization_id=${encodeURIComponent(orgId)}`,
+        ),
+      ),
+    enabled: Boolean(orgId),
+  })
+}
+
+export function useAnalyticsYearOnYear(orgId: string, currentPeriodId?: string) {
+  const qs = new URLSearchParams()
+  if (orgId) qs.set('organization_id', orgId)
+  if (currentPeriodId) qs.set('current_period_id', currentPeriodId)
+  return useQuery({
+    queryKey: ['analytics-yoy', orgId, currentPeriodId || ''],
+    queryFn: () =>
+      apiOrThrow(api.get<YearOnYearComparisonResponse>(`/api/analytics/year-on-year?${qs.toString()}`)),
+    enabled: Boolean(orgId),
+  })
+}
+
+export function useAnalyticsIntensity(orgId: string, periodId?: string, runId?: string) {
+  return useQuery({
+    queryKey: ['analytics-intensity', orgId, periodId || '', runId || ''],
+    queryFn: () =>
+      apiOrThrow(
+        api.get<IntensityMetricsResponse>(
+          `/api/analytics/intensity?${buildAnalyticsQs(orgId, periodId, runId)}`,
+        ),
+      ),
+    enabled: Boolean(orgId),
+  })
 }
 
 export type { EvidenceFileItem }

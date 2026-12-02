@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import {
   AlertTriangle,
   CheckCircle2,
@@ -72,8 +73,9 @@ export function SourceLedger() {
   }, [wsToken])
 
   // Filters & Pagination
-  const [search, setSearch] = useState<string>('')
-  const [activityTypeFilter, setActivityTypeFilter] = useState<string>('')
+  const [searchParams] = useSearchParams()
+  const [search, setSearch] = useState<string>(() => searchParams.get('search') || '')
+  const [activityTypeFilter, setActivityTypeFilter] = useState<string>(() => searchParams.get('activity_type') || '')
   const [verificationFilter, setVerificationFilter] = useState<string>('')
   const [duplicateOnly, setDuplicateOnly] = useState<boolean>(false)
   const [sortBy, setSortBy] = useState<string>('created_at')

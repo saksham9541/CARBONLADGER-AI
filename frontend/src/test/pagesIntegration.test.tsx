@@ -343,6 +343,273 @@ function setupBaseApiMocks({
         { status: 200 },
       )
     }
+    if (url.includes('/api/analytics/overview')) {
+      return new Response(
+        JSON.stringify({
+          org_id: ORG_ID,
+          reporting_period_id: PERIOD_ID,
+          period_name: 'Q1 2026',
+          calculation_run_id: 'run-p9',
+          worksheet_version_id: null,
+          worksheet_workflow_status: 'draft',
+          is_approved_baseline: false,
+          classification_version: 'ghg-protocol-v1',
+          total_emissions_kg_co2e: '12500.0',
+          total_emissions_t_co2e: '12.500',
+          scope1_t_co2e: '5.000',
+          scope2_t_co2e: '4.500',
+          scope3_t_co2e: '2.000',
+          unclassified_t_co2e: '1.000',
+          scope1_pct: '40.00',
+          scope2_pct: '36.00',
+          scope3_pct: '16.00',
+          record_count: 4,
+          unclassified_count: 1,
+          unclassified_activity_ids: ['act-unclassified-01'],
+          excluded_duplicate_count: 1,
+          completeness_pct: '75.00',
+          open_critical_gaps: 0,
+          data_quality_warnings: ['1 activity record(s) remain UNCLASSIFIED (excluded from Scope 1/2/3 totals).'],
+        }),
+        { status: 200 },
+      )
+    }
+    if (url.includes('/api/analytics/scope-breakdown')) {
+      return new Response(
+        JSON.stringify({
+          org_id: ORG_ID,
+          reporting_period_id: PERIOD_ID,
+          is_approved_baseline: false,
+          total_emissions_t_co2e: '12.500',
+          scopes: [
+            { scope: 'SCOPE_1', kg_co2e: '5000', t_co2e: '5.000', pct_of_total: '40.00', record_count: 1 },
+            { scope: 'SCOPE_2', kg_co2e: '4500', t_co2e: '4.500', pct_of_total: '36.00', record_count: 1 },
+            { scope: 'SCOPE_3', kg_co2e: '2000', t_co2e: '2.000', pct_of_total: '16.00', record_count: 1 },
+            { scope: 'UNCLASSIFIED', kg_co2e: '1000', t_co2e: '1.000', pct_of_total: '8.00', record_count: 1 },
+          ],
+          scope3_categories: [
+            {
+              category_number: 1,
+              category_name: 'Purchased goods and services',
+              direction: 'upstream',
+              description: 'Upstream extraction, production, and transportation of goods/services',
+              applicability_status: 'NOT_ASSESSED',
+              classification_version: 'ghg-protocol-scope3-v1',
+              kg_co2e: '0',
+              t_co2e: '0.000',
+              pct_of_total: '0.00',
+              record_count: 0,
+            },
+            {
+              category_number: 6,
+              category_name: 'Business travel',
+              direction: 'upstream',
+              description: 'Transportation of employees for business-related activities',
+              applicability_status: 'APPLICABLE',
+              methodology: 'Distance-based',
+              classification_version: 'ghg-protocol-scope3-v1',
+              kg_co2e: '2000',
+              t_co2e: '2.000',
+              pct_of_total: '16.00',
+              record_count: 1,
+            },
+          ],
+          data_quality_warnings: [],
+        }),
+        { status: 200 },
+      )
+    }
+    if (url.includes('/api/analytics/monthly-trend')) {
+      return new Response(
+        JSON.stringify({
+          org_id: ORG_ID,
+          reporting_period_id: PERIOD_ID,
+          is_approved_baseline: false,
+          points: [
+            {
+              month: '2026-01',
+              total_kg_co2e: '12500',
+              total_t_co2e: '12.500',
+              scope1_t_co2e: '5.000',
+              scope2_t_co2e: '4.500',
+              scope3_t_co2e: '2.000',
+              unclassified_t_co2e: '1.000',
+              record_count: 4,
+            },
+          ],
+          data_quality_warnings: [],
+        }),
+        { status: 200 },
+      )
+    }
+    if (url.includes('/api/analytics/category-breakdown')) {
+      return new Response(
+        JSON.stringify({
+          org_id: ORG_ID,
+          reporting_period_id: PERIOD_ID,
+          is_approved_baseline: false,
+          categories: [
+            {
+              activity_type: 'grid_electricity',
+              scope: 'SCOPE_2',
+              kg_co2e: '4500',
+              t_co2e: '4.500',
+              pct_of_total: '36.00',
+              record_count: 1,
+              activity_ids: ['act-1'],
+            },
+          ],
+          data_quality_warnings: [],
+        }),
+        { status: 200 },
+      )
+    }
+    if (url.includes('/api/analytics/top-emission-sources')) {
+      return new Response(
+        JSON.stringify({
+          org_id: ORG_ID,
+          reporting_period_id: PERIOD_ID,
+          is_approved_baseline: false,
+          items: [
+            {
+              calculation_result_id: 'cr-1',
+              activity_record_id: 'act-1',
+              activity_type: 'grid_electricity',
+              supplier_name: 'BESCOM Grid',
+              scope: 'SCOPE_2',
+              scope3_category_number: null,
+              factor_name: 'CEA India Grid',
+              factor_version: '2026.1',
+              evidence_file_id: 'ev-1',
+              source_locator: 'page:1',
+              kg_co2e: '4500',
+              t_co2e: '4.500',
+              pct_of_total: '36.00',
+            },
+          ],
+          total: 1,
+          page: 1,
+          size: 10,
+          data_quality_warnings: [],
+        }),
+        { status: 200 },
+      )
+    }
+    if (url.includes('/api/analytics/reporting-period-comparison')) {
+      return new Response(
+        JSON.stringify({
+          org_id: ORG_ID,
+          periods: [
+            {
+              reporting_period_id: 'period-2025',
+              period_name: 'FY 2025',
+              start_date: '2025-01-01',
+              end_date: '2025-12-31',
+              duration_days: 365,
+              is_approved_baseline: true,
+              consolidation_approach: 'operational_control',
+              factor_set_version: '2025.1',
+              total_t_co2e: '15.625',
+              scope1_t_co2e: '6.000',
+              scope2_t_co2e: '6.625',
+              scope3_t_co2e: '3.000',
+              completeness_pct: '100.00',
+              unclassified_count: 0,
+            },
+            {
+              reporting_period_id: PERIOD_ID,
+              period_name: 'Q1 2026',
+              start_date: '2026-01-01',
+              end_date: '2026-03-31',
+              duration_days: 90,
+              is_approved_baseline: false,
+              consolidation_approach: 'operational_control',
+              factor_set_version: '2026.1',
+              total_t_co2e: '12.500',
+              scope1_t_co2e: '5.000',
+              scope2_t_co2e: '4.500',
+              scope3_t_co2e: '2.000',
+              completeness_pct: '75.00',
+              unclassified_count: 1,
+            },
+          ],
+          comparison_warnings: ['Duration differs: comparing 90 days vs 365 days.'],
+        }),
+        { status: 200 },
+      )
+    }
+    if (url.includes('/api/analytics/year-on-year')) {
+      return new Response(
+        JSON.stringify({
+          org_id: ORG_ID,
+          baseline_available: true,
+          is_reliable: false,
+          current_period_id: PERIOD_ID,
+          current_period_name: 'Q1 2026',
+          previous_period_id: 'period-2025',
+          previous_period_name: 'FY 2025',
+          current_emissions_t_co2e: '12.500',
+          previous_emissions_t_co2e: '15.625',
+          absolute_change_t_co2e: '-3.125',
+          percentage_change: '-20.00',
+          scope_changes: [],
+          comparison_warnings: ['Duration differs: comparing 90 days vs 365 days.'],
+        }),
+        { status: 200 },
+      )
+    }
+    if (url.includes('/api/analytics/intensity')) {
+      return new Response(
+        JSON.stringify({
+          org_id: ORG_ID,
+          reporting_period_id: PERIOD_ID,
+          metrics: [
+            {
+              id: 'int-1',
+              org_id: ORG_ID,
+              reporting_period_id: PERIOD_ID,
+              metric_name: 'Production Intensity',
+              numerator_scope: 'all',
+              numerator_emissions_kg_co2e: '12500.0',
+              numerator_emissions_t_co2e: '12.500',
+              denominator_value: '250.0',
+              denominator_unit: 'tonne_production',
+              result_kg_co2e_per_unit: '50.0000',
+              result_t_co2e_per_unit: '0.0500',
+              result_unit: 'kg CO2e / tonne_production',
+              status: 'AVAILABLE',
+              status_reason: null,
+              is_verified: true,
+              source_reference: 'ERP Production Ledger',
+              methodology: 'Total tCO2e / Metric Tonnes Produced',
+              created_at: '2026-12-01T00:00:00Z',
+            },
+            {
+              id: 'int-2',
+              org_id: ORG_ID,
+              reporting_period_id: PERIOD_ID,
+              metric_name: 'Revenue Intensity',
+              numerator_scope: 'all',
+              numerator_emissions_kg_co2e: '12500.0',
+              numerator_emissions_t_co2e: '12.500',
+              denominator_value: '100.0',
+              denominator_unit: 'USD_million',
+              result_kg_co2e_per_unit: null,
+              result_t_co2e_per_unit: null,
+              result_unit: 'kg CO2e / USD_million',
+              status: 'UNAVAILABLE_UNVERIFIED_DENOMINATOR',
+              status_reason: 'Denominator awaiting auditor verification.',
+              is_verified: false,
+              source_reference: 'Draft Finance Sheet',
+              methodology: null,
+              created_at: '2026-12-01T00:00:00Z',
+            },
+          ],
+          data_quality_warnings: [],
+        }),
+        { status: 200 },
+      )
+    }
     if (url.includes('/evidence')) {
       return new Response(JSON.stringify({ items: [], total: 0 }), { status: 200 })
     }
@@ -465,5 +732,69 @@ describe('Phase 8 Feature Pages Integration', () => {
       expect(screen.getAllByText(/CEA India Grid/i).length).toBeGreaterThan(0)
     })
     expect(screen.queryByRole('button', { name: /^Approve$/i })).not.toBeInTheDocument()
+  })
+})
+
+describe('Phase 9 Carbon Analytics & Scope 1/2/3 Integration', () => {
+  beforeEach(() => {
+    vi.restoreAllMocks()
+    localStorage.clear()
+  })
+
+  it('renders Scope 1/2/3 KPIs, unclassified notice, YoY warnings, verified/unverified intensity, and Scope 3 categories', async () => {
+    setAuthToken(createTestJwt(ANALYST_ID, 'analyst@alpha.com'))
+    setupBaseApiMocks({ role: 'analyst' })
+
+    renderWithProviders(<App />, { initialEntries: ['/analytics'] })
+
+    await screen.findAllByRole('option', { name: /Q1 2026/i })
+    expect(await screen.findByText(/12\.5000 tCO2e/i)).toBeInTheDocument()
+    expect(screen.getByText(/40\.00% of inventory/i)).toBeInTheDocument()
+    expect(screen.getByText(/36\.00% of inventory/i)).toBeInTheDocument()
+    expect(screen.getByText(/16\.00% of inventory/i)).toBeInTheDocument()
+    expect(screen.getByText(/1 Unclassified/i)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Classify Unclassified \(act-uncl\)/i })).toBeInTheDocument()
+
+    // Year-on-Year + Reliability warnings
+    expect(screen.getByText(/-20\.00%/i)).toBeInTheDocument()
+    expect(screen.getByText(/Duration differs: comparing 90 days vs 365 days/i)).toBeInTheDocument()
+
+    // Verified vs Unverified intensity metrics
+    expect(screen.getByText(/Production Intensity/i)).toBeInTheDocument()
+    expect(screen.getByText(/50\.0000 kg CO2e \/ tonne_production/i)).toBeInTheDocument()
+    expect(screen.getByText(/UNAVAILABLE_UNVERIFIED_DENOMINATOR/i)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Verify Denominator/i })).not.toBeInTheDocument()
+
+    // Scope 3 categories & Top Sources provenance
+    expect(screen.getByText(/Purchased goods and services/i)).toBeInTheDocument()
+    expect(screen.getByText(/Business travel/i)).toBeInTheDocument()
+    expect(screen.getByText(/BESCOM Grid/i)).toBeInTheDocument()
+  })
+
+  it('shows Verify Denominator button to Auditor on unverified intensity metric', async () => {
+    setAuthToken(createTestJwt(AUDITOR_ID, 'auditor@alpha.com'))
+    setupBaseApiMocks({ role: 'auditor' })
+
+    renderWithProviders(<App />, { initialEntries: ['/analytics'] })
+
+    await screen.findAllByRole('option', { name: /Q1 2026/i })
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: /Verify Denominator/i })).toBeInTheDocument()
+    })
+    expect(screen.queryByRole('button', { name: /Add Intensity Denominator/i })).not.toBeInTheDocument()
+  })
+
+  it('preserves activity_type query filter on Source Ledger route for Analytics drill-down', async () => {
+    setAuthToken(createTestJwt(ANALYST_ID, 'analyst@alpha.com'))
+    const fetchMock = setupBaseApiMocks({ role: 'analyst' })
+
+    renderWithProviders(<App />, { initialEntries: ['/ledger?activity_type=grid_electricity'] })
+
+    await waitFor(() => {
+      const ledgerCalls = fetchMock.mock.calls.filter(([input]) =>
+        String(input).includes('/api/ledger') && String(input).includes('activity_type=grid_electricity'),
+      )
+      expect(ledgerCalls.length).toBeGreaterThan(0)
+    })
   })
 })

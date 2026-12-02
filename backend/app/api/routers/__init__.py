@@ -4,6 +4,7 @@ CarbonLedger AI — API Routers Package
 
 from app.api.routers import (
     activities,
+    analytics,
     calculations,
     evidence,
     factors,
@@ -16,6 +17,7 @@ from app.api.routers import (
 
 __all__ = [
     "activities",
+    "analytics",
     "calculations",
     "evidence",
     "factors",

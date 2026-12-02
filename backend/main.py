@@ -24,6 +24,7 @@ from fastapi.responses import JSONResponse
 
 from app.api.routers import (
     activities,
+    analytics,
     calculations,
     evidence,
     factors,
@@ -83,6 +84,7 @@ app.include_router(factors.router, prefix="/api")
 app.include_router(calculations.router, prefix="/api")
 app.include_router(gaps.router, prefix="/api")
 app.include_router(worksheets.router, prefix="/api")
+app.include_router(analytics.router, prefix="/api")
 
 # Phase 2+ routers will be registered here:
 # app.include_router(evidence.router, prefix="/api/evidence", tags=["Evidence"])
