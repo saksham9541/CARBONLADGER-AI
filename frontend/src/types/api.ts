@@ -287,3 +287,105 @@ export interface IntensityMetricsResponse {
   metrics: IntensityMetricResultItem[]
   data_quality_warnings: string[]
 }
+
+export interface ReportArtifactMeta {
+  id: string
+  report_id: string
+  file_type: 'pdf' | 'xlsx' | string
+  file_name: string
+  mime_type: string
+  size_bytes: number
+  file_checksum: string
+  approval_status: string
+  generated_at: string
+}
+
+export interface NarrativeCitationItem {
+  section: string
+  claim_summary: string
+  ref_type: string
+  ref_id: string
+}
+
+export interface ReportNarrativeResponse {
+  id: string
+  report_id: string
+  snapshot_id: string
+  report_version: number
+  source_type: 'NEXUS_AI' | 'MANUAL' | string
+  provider?: string | null
+  model_used?: string | null
+  validation_passed: boolean
+  validation_issues: string[]
+  sections: Record<string, string>
+  citations: NarrativeCitationItem[]
+  full_text: string
+  created_at: string
+}
+
+export interface ReportVoiceSummaryResponse {
+  id: string
+  report_id: string
+  narrative_id?: string | null
+  report_version: number
+  status: 'COMPLETED' | 'FAILED' | 'UNAVAILABLE' | string
+  summary_text: string
+  word_count: number
+  provider: string
+  voice_config: Record<string, string>
+  audio_available: boolean
+  audio_mime_type?: string | null
+  audio_file_checksum?: string | null
+  audio_size_bytes?: number | null
+  actual_duration_seconds?: number | null
+  error_message?: string | null
+  created_at: string
+}
+
+export interface ReportSummaryItem {
+  id: string
+  org_id: string
+  period_id: string
+  worksheet_version_id?: string | null
+  calculation_run_id?: string | null
+  snapshot_id?: string | null
+  report_version: number
+  report_type: string
+  status: string
+  workflow_status: string
+  generation_status: 'GENERATING' | 'COMPLETED' | 'FAILED' | string
+  is_draft_label: boolean
+  is_stale: boolean
+  stale_reason?: string | null
+  error_message?: string | null
+  title: string
+  total_emissions_t_co2e?: string | null
+  has_pdf: boolean
+  has_xlsx: boolean
+  has_narrative: boolean
+  has_voice_summary: boolean
+  generated_at: string
+  finalized_at?: string | null
+}
+
+export interface ReportDetailItem extends ReportSummaryItem {
+  period_name?: string | null
+  organization_name?: string | null
+  snapshot_hash?: string | null
+  artifacts: ReportArtifactMeta[]
+  latest_narrative?: ReportNarrativeResponse | null
+  latest_voice_summary?: ReportVoiceSummaryResponse | null
+}
+
+export interface ReportSnapshotResponse {
+  id: string
+  report_id: string
+  org_id: string
+  period_id: string
+  worksheet_version_id?: string | null
+  calculation_run_id?: string | null
+  methodology_version: string
+  snapshot_hash: string
+  snapshot_data: Record<string, unknown>
+  created_at: string
+}

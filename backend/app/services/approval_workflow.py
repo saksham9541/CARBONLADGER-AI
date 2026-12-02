@@ -33,6 +33,7 @@ from app.models.enums import (
 from app.models.evidence import ActivityRecord, EvidenceFile
 from app.models.factor import EmissionFactor
 from app.models.organization import UserProfile
+from app.models.report import Report
 from app.models.reporting_period import ReportingPeriod
 from app.models.workflow import (
     ApprovalDecisionRecord,
@@ -1212,6 +1213,30 @@ def mark_submitted_worksheets_stale(
         )
         count += 1
 
-    if commit and count > 0:
+    # Also flag existing non-stale Reports as stale without modifying immutable snapshots/artifacts
+    rep_q = db.query(Report).filter(
+        Report.org_id == org_id,
+        Report.is_stale == False,  # noqa: E712
+    )
+    if period_id is not None:
+        rep_q = rep_q.filter(Report.period_id == period_id)
+    for rep in rep_q.all():
+        rep.is_stale = True
+        rep.stale_reason = reason
+        rep.is_draft_label = True
+        db.add(
+            AuditEvent(
+                id=uuid.uuid4(),
+                org_id=rep.org_id,
+                user_id=actor_id,
+                action="report.mark_stale",
+                entity_type="report",
+                entity_id=str(rep.id),
+                old_values={"is_stale": False},
+                new_values={"is_stale": True, "stale_reason": reason},
+            )
+        )
+
+    if commit and (count > 0 or rep_q.count() > 0):
         db.commit()
     return count

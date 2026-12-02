@@ -68,6 +68,28 @@ function setupBaseApiMocks({
         { status: 200 },
       )
     }
+    if (url.includes('/reporting-periods') && url.includes('/worksheets')) {
+      return new Response(
+        JSON.stringify([
+          {
+            id: 'ws-1',
+            org_id: ORG_ID,
+            period_id: PERIOD_ID,
+            version_number: 1,
+            total_emissions_t_co2e: '10.8800',
+            scope1_t_co2e: '2.6800',
+            scope2_t_co2e: '8.2000',
+            scope3_t_co2e: '0',
+            status: 'approved',
+            workflow_status: 'FINALIZED',
+            is_stale: false,
+            created_at: '2026-12-01T10:00:00Z',
+            finalized_at: '2026-12-02T10:05:00Z',
+          },
+        ]),
+        { status: 200 },
+      )
+    }
     if (url.includes('/reporting-periods') && !url.includes('/gaps') && !url.includes('/coverage') && !url.includes('/worksheets')) {
       return new Response(
         JSON.stringify([
@@ -610,6 +632,135 @@ function setupBaseApiMocks({
         { status: 200 },
       )
     }
+    if (url.includes('/api/reports/rep-1')) {
+      return new Response(
+        JSON.stringify({
+          id: 'rep-1',
+          org_id: ORG_ID,
+          period_id: PERIOD_ID,
+          worksheet_version_id: 'ws-1',
+          calculation_run_id: 'run-1',
+          snapshot_id: 'snap-1',
+          report_version: 2,
+          report_type: 'full_inventory',
+          status: 'approved',
+          workflow_status: 'FINALIZED',
+          generation_status: 'COMPLETED',
+          is_draft_label: false,
+          is_stale: false,
+          stale_reason: null,
+          error_message: null,
+          title: 'Q1 2026 Audit Report v2',
+          total_emissions_t_co2e: '10.8800',
+          has_pdf: true,
+          has_xlsx: true,
+          has_narrative: true,
+          has_voice_summary: true,
+          generated_at: '2026-12-02T10:00:00Z',
+          finalized_at: '2026-12-02T10:05:00Z',
+          period_name: 'Q1 2026',
+          organization_name: 'Synthetic Alpha Corp',
+          snapshot_hash: 'abcdef1234567890abcdef1234567890',
+          artifacts: [],
+          latest_narrative: {
+            id: 'nar-1',
+            report_id: 'rep-1',
+            snapshot_id: 'snap-1',
+            report_version: 2,
+            source_type: 'NEXUS_AI',
+            provider: 'nexus',
+            model_used: 'nova-micro',
+            validation_passed: true,
+            validation_issues: [],
+            sections: {
+              executive_overview: 'Verified total equals 10.8800 tCO2e.',
+            },
+            citations: [
+              {
+                section: 'executive_overview',
+                claim_summary: 'BESCOM Grid 8.20 tCO2e',
+                ref_type: 'calculation_result',
+                ref_id: 'cr-elec-001',
+              },
+            ],
+            full_text: 'Executive Overview: Verified total equals 10.8800 tCO2e.',
+            created_at: '2026-12-02T10:02:00Z',
+          },
+          latest_voice_summary: {
+            id: 'vs-1',
+            report_id: 'rep-1',
+            narrative_id: 'nar-1',
+            report_version: 2,
+            status: 'COMPLETED',
+            summary_text: 'CarbonLedger AI executive brief for Synthetic Alpha Corp. Total reported emissions stand at 10.88 tonnes CO2e.',
+            word_count: 142,
+            provider: 'nexus',
+            voice_config: { model: 'polly-standard', voice: 'Joanna', format: 'mp3' },
+            audio_available: true,
+            audio_mime_type: 'audio/mpeg',
+            audio_file_checksum: 'deadbeef',
+            audio_size_bytes: 13004,
+            actual_duration_seconds: 58.4,
+            error_message: null,
+            created_at: '2026-12-02T10:03:00Z',
+          },
+        }),
+        { status: 200 },
+      )
+    }
+    if (url.includes('/api/reports')) {
+      return new Response(
+        JSON.stringify([
+          {
+            id: 'rep-1',
+            org_id: ORG_ID,
+            period_id: PERIOD_ID,
+            worksheet_version_id: 'ws-1',
+            calculation_run_id: 'run-1',
+            snapshot_id: 'snap-1',
+            report_version: 2,
+            report_type: 'full_inventory',
+            status: 'approved',
+            workflow_status: 'FINALIZED',
+            generation_status: 'COMPLETED',
+            is_draft_label: false,
+            is_stale: false,
+            title: 'Q1 2026 Audit Report v2',
+            total_emissions_t_co2e: '10.8800',
+            has_pdf: true,
+            has_xlsx: true,
+            has_narrative: true,
+            has_voice_summary: true,
+            generated_at: '2026-12-02T10:00:00Z',
+            finalized_at: '2026-12-02T10:05:00Z',
+          },
+          {
+            id: 'rep-2',
+            org_id: ORG_ID,
+            period_id: PERIOD_ID,
+            worksheet_version_id: 'ws-0',
+            calculation_run_id: null,
+            snapshot_id: null,
+            report_version: 1,
+            report_type: 'full_inventory',
+            status: 'draft',
+            workflow_status: 'DRAFT',
+            generation_status: 'FAILED',
+            is_draft_label: true,
+            is_stale: true,
+            title: 'Q1 2026 Stale Draft Report',
+            total_emissions_t_co2e: null,
+            has_pdf: false,
+            has_xlsx: false,
+            has_narrative: false,
+            has_voice_summary: false,
+            generated_at: '2026-12-01T10:00:00Z',
+            finalized_at: null,
+          },
+        ]),
+        { status: 200 },
+      )
+    }
     if (url.includes('/evidence')) {
       return new Response(JSON.stringify({ items: [], total: 0 }), { status: 200 })
     }
@@ -712,14 +863,20 @@ describe('Phase 8 Feature Pages Integration', () => {
     expect(screen.getByText(/Worksheet Marked Stale/i)).toBeInTheDocument()
   })
 
-  it('shows honest backend API notice on Reports page with no fake PDF export button', async () => {
+  it('shows Phase 10 Reports workspace with conditional artifact downloads and preserves worksheet snapshots', async () => {
     setAuthToken(createTestJwt(AUDITOR_ID, 'auditor@alpha.com'))
     setupBaseApiMocks({ role: 'auditor' })
 
     renderWithProviders(<App />, { initialEntries: ['/reports'] })
 
-    expect(await screen.findByText(/Backend Export API Integration Status/i)).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /Download PDF/i })).not.toBeInTheDocument()
+    await screen.findAllByRole('option', { name: /Q1 2026/i })
+    expect(await screen.findByText(/Q1 2026 Audit Report v2/i)).toBeInTheDocument()
+    // Exactly 1 PDF button & 1 Excel button rendered (only for rep-1 which has artifacts, NOT rep-2!)
+    expect(screen.getAllByRole('button', { name: /^PDF$/i }).length).toBe(1)
+    expect(screen.getAllByRole('button', { name: /^Excel$/i }).length).toBe(1)
+    expect(screen.getByText(/Underlying Calculation Worksheet Versions/i)).toBeInTheDocument()
+    // Auditors cannot trigger new generation
+    expect(screen.queryByRole('button', { name: /Generate Report/i })).not.toBeInTheDocument()
   })
 
   it('hides Approve/Archive actions from Analysts on Emission Factors page', async () => {
@@ -796,5 +953,41 @@ describe('Phase 9 Carbon Analytics & Scope 1/2/3 Integration', () => {
       )
       expect(ledgerCalls.length).toBeGreaterThan(0)
     })
+  })
+})
+
+describe('Phase 10 Audit Reports, Narrative & Voice Summary Integration', () => {
+  beforeEach(() => {
+    vi.restoreAllMocks()
+    localStorage.clear()
+  })
+
+  it('displays report statuses, grounded narrative with citations separate from totals, and 60s voice player', async () => {
+    setAuthToken(createTestJwt(ANALYST_ID, 'analyst@alpha.com'))
+    setupBaseApiMocks({ role: 'analyst' })
+
+    renderWithProviders(<App />, { initialEntries: ['/reports'] })
+
+    await screen.findAllByRole('option', { name: /Q1 2026/i })
+    expect(await screen.findByText(/Q1 2026 Audit Report v2/i)).toBeInTheDocument()
+    expect(screen.getByText(/Q1 2026 Stale Draft Report/i)).toBeInTheDocument()
+    expect(screen.getByText(/^STALE$/i)).toBeInTheDocument()
+    expect(screen.getByText(/^FAILED$/i)).toBeInTheDocument()
+
+    // Separated Authoritative Total vs Grounded Narrative
+    expect(await screen.findByText(/Authoritative Calculated Total/i)).toBeInTheDocument()
+    expect(screen.getByText(/Numerically Grounded/i)).toBeInTheDocument()
+    expect(screen.getByText(/BESCOM Grid 8\.20 tCO2e/i)).toBeInTheDocument()
+
+    // Voice summary audio player controls & measured duration
+    expect(screen.getByRole('button', { name: /Play voice summary/i })).toBeInTheDocument()
+    expect(screen.getByLabelText(/Voice summary playback progress/i)).toBeInTheDocument()
+    expect(screen.getByText(/Measured Duration: 58\.4s/i)).toBeInTheDocument()
+
+    // Report generation dialog opens with clear Draft notice when needed
+    const genBtn = screen.getByRole('button', { name: /Generate Report/i })
+    fireEvent.click(genBtn)
+    expect(await screen.findByText(/Generate Audit Report Package/i)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Generate Audit Package/i })).toBeInTheDocument()
   })
 })

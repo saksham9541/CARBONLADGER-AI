@@ -12,6 +12,7 @@ from app.api.routers import (
     health,
     organizations,
     reporting_periods,
+    reports,
     worksheets,
 )
 
@@ -25,5 +26,6 @@ __all__ = [
     "health",
     "organizations",
     "reporting_periods",
+    "reports",
     "worksheets",
 ]

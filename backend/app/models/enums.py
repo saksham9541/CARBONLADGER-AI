@@ -271,3 +271,25 @@ class IntensityStatus(str, enum.Enum):
     UNAVAILABLE_ZERO_DENOMINATOR = "UNAVAILABLE_ZERO_DENOMINATOR"
     UNAVAILABLE_UNVERIFIED_DENOMINATOR = "UNAVAILABLE_UNVERIFIED_DENOMINATOR"
     UNAVAILABLE_MISSING_EMISSIONS = "UNAVAILABLE_MISSING_EMISSIONS"
+
+
+class ReportGenerationStatus(str, enum.Enum):
+    GENERATING = "GENERATING"
+    COMPLETED = "COMPLETED"
+    FAILED = "FAILED"
+
+
+class ReportArtifactType(str, enum.Enum):
+    PDF = "pdf"
+    XLSX = "xlsx"
+
+
+class NarrativeSourceType(str, enum.Enum):
+    NEXUS_AI = "NEXUS_AI"
+    MANUAL = "MANUAL"
+
+
+class VoiceSummaryStatus(str, enum.Enum):
+    COMPLETED = "COMPLETED"
+    FAILED = "FAILED"
+    UNAVAILABLE = "UNAVAILABLE"

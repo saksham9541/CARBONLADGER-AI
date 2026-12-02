@@ -32,8 +32,12 @@ from app.models.enums import (
     IntensityStatus,
     MembershipStatus,
     ReportingPeriodStatus,
+    ReportArtifactType,
+    ReportGenerationStatus,
     ReportStatus,
     ReportType,
+    NarrativeSourceType,
+    VoiceSummaryStatus,
     Scope3ApplicabilityStatus,
     ScopeLabel,
     SourceLocatorStatus,
@@ -74,6 +78,10 @@ from app.models.calculation import (
 from app.models.report import (
     Report,
     ReportApproval,
+    ReportArtifact,
+    ReportNarrative,
+    ReportSnapshot,
+    ReportVoiceSummary,
 )
 from app.models.workflow import (
     ApprovalDecisionRecord,
@@ -129,6 +137,10 @@ __all__ = [
     "ExceptionStatus",
     "ReportType",
     "ReportStatus",
+    "ReportGenerationStatus",
+    "ReportArtifactType",
+    "NarrativeSourceType",
+    "VoiceSummaryStatus",
     "ApprovalDecision",
     # Models
     "Organization",
@@ -164,6 +176,10 @@ __all__ = [
     "EmissionsIntensityMetric",
     "EmissionsAnalyticsSnapshot",
     "Report",
+    "ReportSnapshot",
+    "ReportArtifact",
+    "ReportNarrative",
+    "ReportVoiceSummary",
     "ReportApproval",
     "AuditEvent",
 ]

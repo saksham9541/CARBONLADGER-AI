@@ -24,6 +24,9 @@ import type {
   LedgerResponse,
   MonthlyTrendResponse,
   PeriodCoverage,
+  ReportDetailItem,
+  ReportSnapshotResponse,
+  ReportSummaryItem,
   ReportingPeriodComparisonResponse,
   ScopeBreakdownResponse,
   TopEmissionSourcesResponse,
@@ -474,6 +477,33 @@ export function useAnalyticsIntensity(orgId: string, periodId?: string, runId?: 
         ),
       ),
     enabled: Boolean(orgId),
+  })
+}
+
+export function useReports(orgId: string, periodId?: string) {
+  const qs = new URLSearchParams()
+  if (orgId) qs.set('organization_id', orgId)
+  if (periodId) qs.set('reporting_period_id', periodId)
+  return useQuery({
+    queryKey: ['reports', orgId, periodId || 'all'],
+    queryFn: () => apiOrThrow(api.get<ReportSummaryItem[]>(`/api/reports?${qs.toString()}`)),
+    enabled: Boolean(orgId),
+  })
+}
+
+export function useReportDetail(reportId: string | null) {
+  return useQuery({
+    queryKey: ['report-detail', reportId || ''],
+    queryFn: () => apiOrThrow(api.get<ReportDetailItem>(`/api/reports/${reportId}`)),
+    enabled: Boolean(reportId),
+  })
+}
+
+export function useReportSnapshot(reportId: string | null) {
+  return useQuery({
+    queryKey: ['report-snapshot', reportId || ''],
+    queryFn: () => apiOrThrow(api.get<ReportSnapshotResponse>(`/api/reports/${reportId}/snapshot`)),
+    enabled: Boolean(reportId),
   })
 }
 

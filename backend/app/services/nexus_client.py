@@ -189,6 +189,71 @@ class NexusClient:
             status_code=502,
         )
 
+    def text_to_speech(
+        self,
+        text: str,
+        model: Optional[str] = None,
+        voice: Optional[str] = None,
+        response_format: str = "mp3",
+    ) -> Dict[str, Any]:
+        """
+        Generate spoken audio via Nexus documented `/v1/audio/speech` endpoint.
+        Returns binary audio bytes, MIME type, model_used, and latency_ms.
+        """
+        if not self.is_configured:
+            raise NexusAPIError("Nexus API key is not configured.", status_code=503)
+
+        settings = get_settings()
+        tts_model = model or settings.nexus_tts_model
+        tts_voice = voice or settings.nexus_tts_voice
+        url = f"{self.base_url}/audio/speech"
+        payload = {
+            "model": tts_model,
+            "input": text,
+            "voice": tts_voice,
+            "response_format": response_format,
+        }
+
+        last_error: Optional[Exception] = None
+        for attempt in range(1, self.max_retries + 1):
+            try:
+                start_time = time.time()
+                with httpx.Client(timeout=self.timeout_seconds) as client:
+                    response = client.post(url, headers=self._get_headers(), json=payload)
+
+                latency_ms = round((time.time() - start_time) * 1000, 2)
+                if response.status_code == 200 and response.content:
+                    mime_type = response.headers.get("content-type", "audio/mpeg").split(";")[0].strip()
+                    return {
+                        "audio_bytes": response.content,
+                        "mime_type": mime_type or "audio/mpeg",
+                        "model_used": tts_model,
+                        "voice": tts_voice,
+                        "latency_ms": latency_ms,
+                    }
+
+                if response.status_code == 429:
+                    time.sleep(2 ** attempt)
+                    continue
+                if response.status_code in (500, 502, 503, 504):
+                    time.sleep(1.5 ** attempt)
+                    continue
+
+                raise NexusAPIError(
+                    f"Nexus TTS call failed with HTTP {response.status_code}: {response.text[:300]}",
+                    status_code=response.status_code,
+                    response_body=response.text,
+                )
+            except httpx.RequestError as exc:
+                last_error = exc
+                if attempt < self.max_retries:
+                    time.sleep(1.0 * attempt)
+
+        raise NexusAPIError(
+            f"Nexus TTS request failed after {self.max_retries} attempts: {str(last_error)}",
+            status_code=502,
+        )
+
 
 _nexus_singleton: Optional[NexusClient] = None
 

@@ -85,6 +85,28 @@ from app.services.provenance import (
     verify_source_provenance,
 )
 from app.services.storage import LocalStorageBackend, StorageBackend, get_storage_service
+from app.services.report_generator import (
+    METHODOLOGY_VERSION,
+    build_immutable_report_snapshot,
+    detect_and_refresh_report_staleness,
+    generate_audit_report,
+    generate_pdf_bytes,
+)
+from app.services.workbook_generator import generate_workbook_bytes
+from app.services.narrative_generator import (
+    NarrativeProviderError,
+    NarrativeValidationError,
+    build_narrative_data_package,
+    generate_ai_narrative,
+    save_manual_narrative,
+    validate_narrative_grounding,
+)
+from app.services.voice_summary import (
+    TTSProviderError,
+    build_voice_summary_script,
+    generate_voice_summary,
+    measure_audio_duration_seconds,
+)
 
 __all__ = [
     "StorageBackend",
@@ -139,4 +161,20 @@ __all__ = [
     "create_intensity_metric",
     "verify_intensity_metric",
     "get_intensity_metrics",
+    "METHODOLOGY_VERSION",
+    "build_immutable_report_snapshot",
+    "detect_and_refresh_report_staleness",
+    "generate_audit_report",
+    "generate_pdf_bytes",
+    "generate_workbook_bytes",
+    "NarrativeProviderError",
+    "NarrativeValidationError",
+    "build_narrative_data_package",
+    "generate_ai_narrative",
+    "save_manual_narrative",
+    "validate_narrative_grounding",
+    "TTSProviderError",
+    "build_voice_summary_script",
+    "generate_voice_summary",
+    "measure_audio_duration_seconds",
 ]

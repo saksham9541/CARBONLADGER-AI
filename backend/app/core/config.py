@@ -60,13 +60,21 @@ class Settings(BaseSettings):
     gemini_api_key: str = ""
     gemini_model: str = "gemini-1.5-pro"
 
-    # Nexus AI Provider (Phase 4)
+    # Nexus AI Provider (Phase 4 & 10)
     nexus_api_key: str = ""
     nexus_base_url: str = "https://nexusapi.navigatelabs.ai/v1"
     nexus_extraction_model: str = "nova-micro"
+    nexus_narrative_model: str = ""
     nexus_audio_model: str = "whisper-1"
+    nexus_tts_model: str = "polly-standard"
+    nexus_tts_voice: str = "Joanna"
     nexus_timeout_seconds: float = 30.0
     nexus_max_retries: int = 3
+
+    # Configurable Text-to-Speech Provider (Phase 10)
+    tts_provider: str = "nexus"  # nexus | openai_compatible | disabled
+    tts_external_url: str = ""
+    tts_external_api_key: str = ""
 
     @property
     def cors_origins_list(self) -> List[str]:
