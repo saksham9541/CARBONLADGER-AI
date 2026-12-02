@@ -10,7 +10,7 @@ from __future__ import annotations
 from functools import lru_cache
 from typing import List
 
-from pydantic import field_validator
+from pydantic import field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -36,6 +36,10 @@ class Settings(BaseSettings):
 
     # Database
     database_url: str = "postgresql://carbonledger:carbonledger@localhost:5432/carbonledger"
+    db_pool_size: int = 10
+    db_max_overflow: int = 20
+    db_pool_recycle: int = 1800
+    db_pool_timeout: int = 30
 
     # Security
     secret_key: str = "CHANGE_ME"
@@ -88,8 +92,40 @@ class Settings(BaseSettings):
     @field_validator("secret_key")
     @classmethod
     def secret_key_must_not_be_default(cls, v: str) -> str:
-        # Warn but don't block in development
+        # Warn in dev; enforced strictly in production by validate_production_settings
         return v
+
+    @model_validator(mode="after")
+    def validate_production_settings(self) -> "Settings":
+        """Fail fast on insecure or missing configuration when ENVIRONMENT=production."""
+        if not self.is_production:
+            return self
+
+        if self.debug:
+            raise ValueError("DEBUG must be false when ENVIRONMENT=production.")
+
+        key = (self.secret_key or "").strip()
+        if not key or key.startswith("CHANGE_ME") or len(key) < 32:
+            raise ValueError(
+                "SECRET_KEY must be at least 32 characters and not a placeholder in production."
+            )
+
+        has_auth_verifier = bool(
+            (self.supabase_jwt_secret or "").strip()
+            or (self.supabase_jwks_url or "").strip()
+            or (self.supabase_url or "").strip()
+        )
+        if not has_auth_verifier:
+            raise ValueError(
+                "Production requires SUPABASE_JWT_SECRET, SUPABASE_JWKS_URL, or SUPABASE_URL."
+            )
+
+        if "*" in self.cors_origins_list or not self.cors_origins_list:
+            raise ValueError(
+                "CORS_ORIGINS must specify explicit non-wildcard origin(s) in production."
+            )
+
+        return self
 
 
 @lru_cache()

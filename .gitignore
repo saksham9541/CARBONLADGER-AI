@@ -4,10 +4,14 @@
 
 # ── Environment files ──────────────────────────────────────
 .env
-.env.local
-.env.production
+.env.*
+!.env.example
 backend/.env
-frontend/.env.local
+backend/.env.*
+!backend/.env.example
+frontend/.env
+frontend/.env.*
+!frontend/.env.example
 *.pem
 *.key
 
@@ -56,7 +60,9 @@ Thumbs.db
 docker-compose.override.yml
 
 # ── Uploads & generated files ──────────────────────────────
+uploads/
 backend/uploads/
+generated_reports/
 test_storage_evidence/
 backend/test_storage_evidence/
 test_storage_extraction/
@@ -76,6 +82,11 @@ backend/test_storage_qa/
 *.sqlite3
 *.pdf
 !datasets/synthetic/*.pdf
+!datasets/demo/*.pdf
+*.wav
+*.mp3
+!datasets/demo/*.wav
+!datasets/demo/*.mp3
 *.log
 logs/
 

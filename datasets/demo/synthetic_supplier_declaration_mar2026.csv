@@ -1,0 +1,2 @@
+supplier_name,invoice_reference,activity_type,quantity,unit,period_start,period_end,facility_name,geography,notes
+Apex Synthetic Logistics [DEMO],SUP-DEMO-2026-03,purchased_goods_steel,2.4,tonnes,2026-03-01,2026-03-31,Chennai Plant [DEMO],IN,SYNTHETIC DEMO DATA ONLY - Scope 3 supplier mass declaration

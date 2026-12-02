@@ -1,0 +1,4 @@
+factor_id,factor_name,activity_type,activity_unit,factor_value,factor_unit,geography,scope,applicable_year,source_name,source_reference,methodology
+DEMO-EF-ELEC-001,Test Fixture Grid Electricity (IN) - TEST_FIXTURE_ONLY,grid_electricity,kWh,0.750000,kg CO2e/kWh,IN,2,2026,TEST_FIXTURE_ONLY (Synthetic Demo Set),DEMO-REF-ELEC-2026,Market/Location test fixture for hackathon demonstration only
+DEMO-EF-DIESEL-001,Test Fixture Stationary Diesel (IN) - TEST_FIXTURE_ONLY,diesel_fuel,litres,2.680000,kg CO2e/litre,IN,1,2026,TEST_FIXTURE_ONLY (Synthetic Demo Set),DEMO-REF-DIESEL-2026,Fuel combustion test fixture for hackathon demonstration only
+DEMO-EF-STEEL-001,Test Fixture Purchased Steel Logistics (IN) - TEST_FIXTURE_ONLY,purchased_goods_steel,kg,1.850000,kg CO2e/kg,IN,3,2026,TEST_FIXTURE_ONLY (Synthetic Demo Set),DEMO-REF-STEEL-2026,Value-chain spend/mass test fixture for hackathon demonstration only

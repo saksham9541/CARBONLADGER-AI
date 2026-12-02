@@ -556,3 +556,85 @@ class TestEmptyDatasetReportResilience:
         assert xlsx_resp.status_code == 200
         wb = load_workbook(io.BytesIO(xlsx_resp.content))
         assert len(wb.sheetnames) == 8
+
+
+class TestDeploymentAndProductionGuards:
+    """Phase 12 deployment readiness, secret guards, readiness probe, and storage isolation."""
+
+    def test_production_settings_reject_weak_secrets_debug_and_wildcard_cors(self):
+        from pydantic import ValidationError
+        from app.core.config import Settings
+
+        with pytest.raises(ValidationError):
+            Settings(
+                _env_file=None,
+                environment="production",
+                debug=True,
+                secret_key="a" * 40,
+                supabase_jwt_secret="b" * 40,
+                cors_origins="https://app.example.com",
+            )
+
+        with pytest.raises(ValidationError):
+            Settings(
+                _env_file=None,
+                environment="production",
+                debug=False,
+                secret_key="CHANGE_ME",
+                supabase_jwt_secret="b" * 40,
+                cors_origins="https://app.example.com",
+            )
+
+        with pytest.raises(ValidationError):
+            Settings(
+                _env_file=None,
+                environment="production",
+                debug=False,
+                secret_key="a" * 40,
+                supabase_jwt_secret="",
+                supabase_jwks_url="",
+                supabase_url="",
+                cors_origins="https://app.example.com",
+            )
+
+        with pytest.raises(ValidationError):
+            Settings(
+                _env_file=None,
+                environment="production",
+                debug=False,
+                secret_key="a" * 40,
+                supabase_jwt_secret="b" * 40,
+                cors_origins="*",
+            )
+
+        valid_prod = Settings(
+            _env_file=None,
+            environment="production",
+            debug=False,
+            secret_key="a" * 48,
+            supabase_jwt_secret="b" * 48,
+            cors_origins="https://carbonledger-ai.vercel.app",
+        )
+        assert valid_prod.is_production is True
+        assert valid_prod.cors_origins_list == ["https://carbonledger-ai.vercel.app"]
+
+    def test_readiness_endpoint_and_sibling_path_traversal_guard(self, tmp_path):
+        from app.schemas.health import ServiceStatus
+        from app.services.storage import LocalStorageBackend
+
+        r_ok = client.get("/api/health/ready")
+        assert r_ok.status_code == 200
+        assert r_ok.json()["services"]["database"] == "ok"
+
+        with patch("app.api.routers.health._check_database", return_value=ServiceStatus.ERROR):
+            r_fail = client.get("/api/health/ready")
+            assert r_fail.status_code == 503
+
+        base_dir = tmp_path / "vault"
+        sibling_dir = tmp_path / "vault_evil"
+        sibling_dir.mkdir(parents=True, exist_ok=True)
+        (sibling_dir / "leak.txt").write_bytes(b"secret")
+
+        backend = LocalStorageBackend(base_path=str(base_dir))
+        with pytest.raises(ValueError):
+            backend._resolve_safe_path("../vault_evil/leak.txt")

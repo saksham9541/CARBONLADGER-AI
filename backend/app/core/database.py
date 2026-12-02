@@ -37,15 +37,22 @@ def get_engine():
     if _engine is None:
         settings = get_settings()
         connect_args = {}
+        engine_kwargs = {
+            "pool_pre_ping": True,
+            "echo": settings.debug,
+        }
         if "sqlite" in settings.database_url:
             connect_args["check_same_thread"] = False
         elif "postgresql" in settings.database_url:
-            connect_args["connect_timeout"] = 2
+            connect_args["connect_timeout"] = 5
+            engine_kwargs["pool_size"] = settings.db_pool_size
+            engine_kwargs["max_overflow"] = settings.db_max_overflow
+            engine_kwargs["pool_recycle"] = settings.db_pool_recycle
+            engine_kwargs["pool_timeout"] = settings.db_pool_timeout
         _engine = create_engine(
             settings.database_url,
-            pool_pre_ping=True,
             connect_args=connect_args,
-            echo=settings.debug,
+            **engine_kwargs,
         )
         logger.info("Database engine created", url=settings.database_url.split("@")[-1])
     return _engine

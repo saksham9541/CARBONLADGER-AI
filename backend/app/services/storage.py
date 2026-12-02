@@ -61,8 +61,8 @@ class LocalStorageBackend(StorageBackend):
 
     def _resolve_safe_path(self, storage_path: str) -> Path:
         resolved = (self.base_dir / storage_path).resolve()
-        # Prevent directory traversal attacks
-        if not str(resolved).startswith(str(self.base_dir)):
+        # Prevent directory traversal attacks including sibling directory prefix collisions
+        if not resolved.is_relative_to(self.base_dir):
             raise ValueError(f"Path traversal detected: {storage_path}")
         return resolved
 
@@ -80,7 +80,7 @@ class LocalStorageBackend(StorageBackend):
 
         target_file = target_dir / filename
         # Ensure path stays within target_dir
-        if not str(target_file.resolve()).startswith(str(self.base_dir)):
+        if not target_file.resolve().is_relative_to(self.base_dir):
             raise ValueError(f"Path traversal detected in filename: {filename}")
 
         target_file.write_bytes(content)

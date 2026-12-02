@@ -1,27 +1,96 @@
-version: "3.9"
-
 services:
-  # ── PostgreSQL ────────────────────────────────────────────
+  # ── PostgreSQL (schema managed via Alembic migrations) ──────
   postgres:
     image: postgres:16-alpine
     container_name: carbonledger_postgres
     restart: unless-stopped
     environment:
-      POSTGRES_DB: carbonledger
-      POSTGRES_USER: carbonledger
-      POSTGRES_PASSWORD: carbonledger
+      POSTGRES_DB: ${POSTGRES_DB:-carbonledger}
+      POSTGRES_USER: ${POSTGRES_USER:-carbonledger}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-carbonledger}
     ports:
       - "5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
-      - ./migrations/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U carbonledger -d carbonledger"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-carbonledger} -d ${POSTGRES_DB:-carbonledger}"]
       interval: 10s
       timeout: 5s
       retries: 5
 
-  # ── pgAdmin (optional dev UI) ─────────────────────────────
+  # ── FastAPI Backend ─────────────────────────────────────────
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    container_name: carbonledger_backend
+    restart: unless-stopped
+    environment:
+      ENVIRONMENT: ${ENVIRONMENT:-production}
+      DEBUG: ${DEBUG:-false}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      PORT: "8000"
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:8080,http://localhost:5173}
+      DATABASE_URL: postgresql://${POSTGRES_USER:-carbonledger}:${POSTGRES_PASSWORD:-carbonledger}@postgres:5432/${POSTGRES_DB:-carbonledger}
+      DB_POOL_SIZE: ${DB_POOL_SIZE:-10}
+      DB_MAX_OVERFLOW: ${DB_MAX_OVERFLOW:-20}
+      DB_POOL_RECYCLE: ${DB_POOL_RECYCLE:-1800}
+      DB_POOL_TIMEOUT: ${DB_POOL_TIMEOUT:-30}
+      SECRET_KEY: ${SECRET_KEY:?Set SECRET_KEY (at least 32 chars) in root .env}
+      SUPABASE_JWT_SECRET: ${SUPABASE_JWT_SECRET:-}
+      SUPABASE_JWT_AUDIENCE: ${SUPABASE_JWT_AUDIENCE:-authenticated}
+      SUPABASE_JWT_ISSUER: ${SUPABASE_JWT_ISSUER:-}
+      SUPABASE_JWKS_URL: ${SUPABASE_JWKS_URL:-}
+      SUPABASE_URL: ${SUPABASE_URL:-}
+      SUPABASE_SERVICE_KEY: ${SUPABASE_SERVICE_KEY:-}
+      STORAGE_BACKEND: local
+      LOCAL_STORAGE_PATH: /app/uploads
+      MAX_FILE_SIZE_MB: ${MAX_FILE_SIZE_MB:-50}
+      NEXUS_API_KEY: ${NEXUS_API_KEY:-}
+      NEXUS_BASE_URL: ${NEXUS_BASE_URL:-https://nexusapi.navigatelabs.ai/v1}
+      NEXUS_EXTRACTION_MODEL: ${NEXUS_EXTRACTION_MODEL:-nova-micro}
+      NEXUS_NARRATIVE_MODEL: ${NEXUS_NARRATIVE_MODEL:-}
+      NEXUS_AUDIO_MODEL: ${NEXUS_AUDIO_MODEL:-whisper-1}
+      NEXUS_TTS_MODEL: ${NEXUS_TTS_MODEL:-polly-standard}
+      NEXUS_TTS_VOICE: ${NEXUS_TTS_VOICE:-Joanna}
+      TTS_PROVIDER: ${TTS_PROVIDER:-nexus}
+      TTS_EXTERNAL_URL: ${TTS_EXTERNAL_URL:-}
+      TTS_EXTERNAL_API_KEY: ${TTS_EXTERNAL_API_KEY:-}
+    ports:
+      - "8000:8000"
+    volumes:
+      - backend_uploads:/app/uploads
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health/ready').read()\""]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
+
+  # ── React + Nginx Frontend ──────────────────────────────────
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        VITE_API_BASE_URL: ${VITE_API_BASE_URL:-}
+    container_name: carbonledger_frontend
+    restart: unless-stopped
+    ports:
+      - "8080:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1/ || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+
+  # ── pgAdmin (optional dev UI) ───────────────────────────────
   pgadmin:
     image: dpage/pgadmin4:8
     container_name: carbonledger_pgadmin
@@ -38,7 +107,7 @@ services:
     profiles:
       - dev-tools
 
-  # ── Redis (future: task queues, caching) ──────────────────
+  # ── Redis (optional dev-tools profile) ──────────────────────
   redis:
     image: redis:7-alpine
     container_name: carbonledger_redis
@@ -56,3 +125,5 @@ services:
 volumes:
   postgres_data:
     name: carbonledger_postgres_data
+  backend_uploads:
+    name: carbonledger_backend_uploads

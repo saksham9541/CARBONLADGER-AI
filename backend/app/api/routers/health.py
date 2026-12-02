@@ -13,7 +13,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from typing import Dict
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
@@ -62,7 +62,12 @@ def health_check(db: Session = Depends(get_db)) -> HealthResponse:
 
     services: Dict[str, ServiceStatus] = {
         "database": db_status,
-        "storage": ServiceStatus.UNCONFIGURED if not settings.supabase_url else ServiceStatus.OK,
+        "storage": (
+            ServiceStatus.OK
+            if settings.storage_backend.lower() == "local" or bool(settings.supabase_url)
+            else ServiceStatus.UNCONFIGURED
+        ),
+        "nexus": ServiceStatus.OK if settings.nexus_api_key else ServiceStatus.UNCONFIGURED,
         "gemini": ServiceStatus.UNCONFIGURED if not settings.gemini_api_key else ServiceStatus.OK,
     }
 
@@ -82,3 +87,21 @@ def health_check(db: Session = Depends(get_db)) -> HealthResponse:
         environment=settings.environment,
         services=services,
     )
+
+
+@router.get(
+    "/health/ready",
+    response_model=HealthResponse,
+    summary="API readiness check",
+    description="Verifies database reachability; returns HTTP 503 if database is unreachable.",
+    tags=["System"],
+)
+def readiness_check(db: Session = Depends(get_db)) -> HealthResponse:
+    """Readiness probe for container orchestrators and reverse proxies."""
+    response = health_check(db=db)
+    if response.services.get("database") != ServiceStatus.OK:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Database is not ready.",
+        )
+    return response

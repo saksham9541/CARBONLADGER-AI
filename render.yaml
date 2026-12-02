@@ -1,0 +1,57 @@
+# Render Blueprint for CarbonLedger AI FastAPI Backend
+# Deploy backend from ./backend; deploy frontend separately on Vercel (./frontend).
+services:
+  - type: web
+    name: carbonledger-api
+    runtime: python
+    rootDir: backend
+    plan: starter
+    buildCommand: pip install -r requirements.txt
+    preDeployCommand: alembic upgrade head
+    startCommand: uvicorn main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/health/ready
+    disk:
+      name: carbonledger-private-storage
+      mountPath: /var/data/uploads
+      sizeGB: 5
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.10"
+      - key: ENVIRONMENT
+        value: production
+      - key: DEBUG
+        value: "false"
+      - key: LOG_LEVEL
+        value: INFO
+      - key: STORAGE_BACKEND
+        value: local
+      - key: LOCAL_STORAGE_PATH
+        value: /var/data/uploads
+      - key: MAX_FILE_SIZE_MB
+        value: "50"
+      - key: CORS_ORIGINS
+        sync: false
+      - key: DATABASE_URL
+        sync: false
+      - key: SECRET_KEY
+        sync: false
+      - key: SUPABASE_JWT_SECRET
+        sync: false
+      - key: SUPABASE_JWT_AUDIENCE
+        value: authenticated
+      - key: SUPABASE_JWKS_URL
+        sync: false
+      - key: NEXUS_API_KEY
+        sync: false
+      - key: NEXUS_BASE_URL
+        value: https://nexusapi.navigatelabs.ai/v1
+      - key: NEXUS_EXTRACTION_MODEL
+        value: nova-micro
+      - key: NEXUS_AUDIO_MODEL
+        value: whisper-1
+      - key: NEXUS_TTS_MODEL
+        value: polly-standard
+      - key: NEXUS_TTS_VOICE
+        value: Joanna
+      - key: TTS_PROVIDER
+        value: nexus

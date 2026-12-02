@@ -283,6 +283,8 @@ def download_evidence_file(
     headers = {
         "Content-Disposition": f'attachment; filename="{file_rec.original_name}"',
         "Content-Length": str(len(content)),
+        "X-Content-Type-Options": "nosniff",
+        "Cache-Control": "no-store",
     }
     return Response(content=content, media_type=file_rec.mime_type, headers=headers)
 
@@ -311,6 +313,8 @@ def preview_evidence_file(
     headers = {
         "Content-Disposition": f'inline; filename="{file_rec.original_name}"',
         "Content-Length": str(len(content)),
+        "X-Content-Type-Options": "nosniff",
+        "Cache-Control": "no-store",
     }
     return Response(content=content, media_type=file_rec.mime_type, headers=headers)
 
