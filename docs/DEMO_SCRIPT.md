@@ -11,7 +11,7 @@
 1. Start local services (or open deployed URLs):
    - Backend running on `http://127.0.0.1:8000` (`/api/health` -> `ok`)
    - Frontend running on `http://localhost:5173` (or Docker Nginx `http://localhost:8080`)
-2. Have synthetic files ready in [datasets/demo/](file:///C:/Users/Hp/CARBONLEDGER%20AI/datasets/demo/README.md):
+2. Have synthetic files ready in [datasets/demo/](../datasets/demo/README.md):
    - `synthetic_electricity_bill_jan2026.pdf` (`12.5 MWh` synthetic bill)
    - `synthetic_diesel_invoice_feb2026.jpg` (`420 litres` synthetic fuel receipt)
    - `synthetic_supplier_declaration_mar2026.csv` (`2.4 tonnes` synthetic steel logistics)

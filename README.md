@@ -46,7 +46,7 @@ flowchart LR
     F --> G["PDF Audit Pack + 8-Sheet XLSX\n+ Grounded Narrative + 60s Audio"]
 ```
 
-Detailed diagrams and module contracts live in [docs/ARCHITECTURE.md](file:///C:/Users/Hp/CARBONLEDGER%20AI/docs/ARCHITECTURE.md) and [ARCHITECTURE.md](file:///C:/Users/Hp/CARBONLEDGER%20AI/ARCHITECTURE.md).
+Detailed diagrams and module contracts live in [docs/ARCHITECTURE.md](./docs/ARCHITECTURE.md) and [ARCHITECTURE.md](./ARCHITECTURE.md).
 
 ---
 
@@ -59,18 +59,18 @@ Detailed diagrams and module contracts live in [docs/ARCHITECTURE.md](file:///C:
 | **Database** | PostgreSQL 16 (production / Docker) & SQLite (isolated CI/local test runs) |
 | **Auth** | Supabase JWT (`RS256`/`ES256` JWKS & `HS256`), DB-backed organization RBAC (`admin`, `analyst`, `auditor`) |
 | **AI & Audio** | Server-side Navigate Labs Nexus API (`/v1/chat/completions`, `/audio/speech`) + external OpenAI-compatible/disabled TTS fallback |
-| **CI & Deployment** | GitHub Actions, Docker + Compose + Nginx, Render ([render.yaml](file:///C:/Users/Hp/CARBONLEDGER%20AI/render.yaml)), Vercel ([vercel.json](file:///C:/Users/Hp/CARBONLEDGER%20AI/frontend/vercel.json)) |
+| **CI & Deployment** | GitHub Actions, Docker + Compose + Nginx, Render ([render.yaml](./render.yaml)), Vercel ([frontend/vercel.json](./frontend/vercel.json)) |
 
 ---
 
 ## Repository Layout
 
-- [backend/](file:///C:/Users/Hp/CARBONLEDGER%20AI/backend) — FastAPI API, Alembic migrations (`6` linear revisions to `b3e7f1c2d904`), deterministic services, pytest suite, `Dockerfile`
-- [frontend/](file:///C:/Users/Hp/CARBONLEDGER%20AI/frontend) — React + TypeScript UI, Vitest integration tests, Nginx SPA container config, `vercel.json`
-- [datasets/demo/](file:///C:/Users/Hp/CARBONLEDGER%20AI/datasets/demo/README.md) — Synthetic utility bills, fuel receipts, supplier CSV, and `TEST_FIXTURE_ONLY` emission factors
-- [scripts/](file:///C:/Users/Hp/CARBONLEDGER%20AI/scripts) — Windows helper (`dev.ps1`), safe `demo_seed.py`, and guarded `demo_reset.py`
-- [docs/](file:///C:/Users/Hp/CARBONLEDGER%20AI/docs/DEPLOYMENT.md) — `DEPLOYMENT.md`, `ENVIRONMENT.md`, `ARCHITECTURE.md`, `DEMO_SCRIPT.md`
-- [TESTING.md](file:///C:/Users/Hp/CARBONLEDGER%20AI/TESTING.md) — Windows PowerShell testing & coverage commands
+- [backend/](./backend/) — FastAPI API, Alembic migrations (`6` linear revisions to `b3e7f1c2d904`), deterministic services, pytest suite, `Dockerfile`
+- [frontend/](./frontend/) — React + TypeScript UI, Vitest integration tests, Nginx SPA container config, `vercel.json`
+- [datasets/demo/](./datasets/demo/README.md) — Synthetic utility bills, fuel receipts, supplier CSV, and `TEST_FIXTURE_ONLY` emission factors
+- [scripts/](./scripts/) — Windows helper (`dev.ps1`), safe `demo_seed.py`, and guarded `demo_reset.py`
+- [docs/](./docs/) — [DEPLOYMENT.md](./docs/DEPLOYMENT.md), [ENVIRONMENT.md](./docs/ENVIRONMENT.md), [ARCHITECTURE.md](./docs/ARCHITECTURE.md), [DEMO_SCRIPT.md](./docs/DEMO_SCRIPT.md)
+- [TESTING.md](./TESTING.md) — Windows PowerShell testing & coverage commands
 
 ---
 
@@ -111,13 +111,13 @@ docker compose build
 docker compose up -d
 docker compose exec backend alembic upgrade head
 ```
-Open `http://localhost:8080` (Nginx SPA + `/api` proxy). See [docs/DEPLOYMENT.md](file:///C:/Users/Hp/CARBONLEDGER%20AI/docs/DEPLOYMENT.md) for Render/Vercel deployment instructions and backup/restore runbooks.
+Open `http://localhost:8080` (Nginx SPA + `/api` proxy). See [docs/DEPLOYMENT.md](./docs/DEPLOYMENT.md) for Render/Vercel deployment instructions and backup/restore runbooks.
 
 ---
 
 ## Environment Configuration & Nexus AI Setup
 
-- **All environment variables and production validation rules**: see [docs/ENVIRONMENT.md](file:///C:/Users/Hp/CARBONLEDGER%20AI/docs/ENVIRONMENT.md).
+- **All environment variables and production validation rules**: see [docs/ENVIRONMENT.md](./docs/ENVIRONMENT.md).
 - **Nexus API Configuration**:
   - Credentials (`NEXUS_API_KEY`, `NEXUS_BASE_URL`, `NEXUS_EXTRACTION_MODEL`, `NEXUS_AUDIO_MODEL`, `NEXUS_TTS_MODEL`) live **exclusively on the backend**. Never expose `NEXUS_API_KEY` via `VITE_*`.
   - Automated test suites mock all Nexus calls by default (`RUN_LIVE_NEXUS_TESTS=0`). Live provider calls require valid server-side credentials.
@@ -138,7 +138,7 @@ Migrations are intentionally separated from container startup so multiple worker
 
 ## Testing & Quality Assurance
 
-Run all offline checks on Windows PowerShell (complete instructions in [TESTING.md](file:///C:/Users/Hp/CARBONLEDGER%20AI/TESTING.md)):
+Run all offline checks on Windows PowerShell (complete instructions in [TESTING.md](./TESTING.md)):
 
 ```powershell
 # Backend tests & >=80% core engine coverage gate (live Nexus skipped)
@@ -175,7 +175,7 @@ npm run build
 
 ## Hackathon Demo & Safe Reset
 
-Follow the 4–5 minute walkthrough in [docs/DEMO_SCRIPT.md](file:///C:/Users/Hp/CARBONLEDGER%20AI/docs/DEMO_SCRIPT.md) using the synthetic artifacts in [datasets/demo/](file:///C:/Users/Hp/CARBONLEDGER%20AI/datasets/demo/README.md).
+Follow the 4–5 minute walkthrough in [docs/DEMO_SCRIPT.md](./docs/DEMO_SCRIPT.md) using the synthetic artifacts in [datasets/demo/](./datasets/demo/README.md).
 
 ```powershell
 # Seed isolated synthetic demo org ("greengrid-synthetic-demo") from backend\
@@ -187,9 +187,22 @@ Follow the 4–5 minute walkthrough in [docs/DEMO_SCRIPT.md](file:///C:/Users/Hp
 
 ---
 
+## Delivery Status (Phases 1–12)
+
+| Phases | Scope | Status |
+|---|---|---|
+| **1–2** | Foundation architecture, PostgreSQL/Alembic schema, Supabase JWT & org RBAC | Complete |
+| **3–4** | Private multimodal upload (PDF/image/XLSX/CSV/audio) & server-side Nexus AI extraction | Complete |
+| **5–6** | Auditable Source Ledger, Decimal unit normalization, versioned factor registry & calculator | Complete |
+| **7–8** | Evidence gap detection (no silent estimation), approval workflow, & React/TypeScript UI | Complete |
+| **9–10** | Scope 1/2/3 classification & analytics, PDF/8-sheet XLSX reports, AI narrative & 60s voice summary | Complete |
+| **11–12** | Automated QA/E2E/coverage (`85.73%` core), Docker/Render/Vercel configs, synthetic demo & docs | Complete |
+
+---
+
 ## Known Limitations
 
 - **Regulatory Disclaimer**: CarbonLedger AI maintains audit traceability and prevents silent gap estimation, but it does not automatically certify or guarantee regulatory compliance; organizations must supply/approve official emission factors.
 - **Single-Node Storage Backend**: `LocalStorageBackend` persists files on disk (`LOCAL_STORAGE_PATH`); multi-replica horizontal backend scaling requires wiring an external object store (e.g., Supabase Storage / S3) in `storage.py`.
 - **Local Windows Type-Check Environment**: On Windows hosts with Application Control blocking native `.pyd` extensions, `mypy`'s `mypyc` module (`semanal_shared`) is blocked locally and runs on Linux CI (`ubuntu-latest`).
-- **Cloud Deployment Status**: [render.yaml](file:///C:/Users/Hp/CARBONLEDGER%20AI/render.yaml) and [frontend/vercel.json](file:///C:/Users/Hp/CARBONLEDGER%20AI/frontend/vercel.json) are configured and ready, but live Render/Vercel deployment URLs have not yet been provisioned/verified externally.
+- **Cloud Deployment Status**: [render.yaml](./render.yaml) and [frontend/vercel.json](./frontend/vercel.json) are configured and ready, but live Render/Vercel deployment URLs have not yet been provisioned/verified externally.

@@ -1,6 +1,6 @@
 # Deployment & Operations Guide — CARBONLEDGER AI
 
-This guide documents verified local production-like deployment via Docker Compose and manual platform deployment configurations prepared in [render.yaml](file:///C:/Users/Hp/CARBONLEDGER%20AI/render.yaml) (FastAPI backend) and [vercel.json](file:///C:/Users/Hp/CARBONLEDGER%20AI/frontend/vercel.json) (React/Vite frontend).
+This guide documents verified local production-like deployment via Docker Compose and manual platform deployment configurations prepared in [render.yaml](../render.yaml) (FastAPI backend) and [frontend/vercel.json](../frontend/vercel.json) (React/Vite frontend).
 
 > **Important**: External Render and Vercel accounts were not provisioned in this workspace. All external cloud steps below are exact manual runbooks ready for execution, rather than claimed live deployments.
 
@@ -92,7 +92,7 @@ Also back up the persistent evidence/report volume (`/var/data/uploads` on Rende
 
 ## 4. Backend Deployment (Render)
 
-[render.yaml](file:///C:/Users/Hp/CARBONLEDGER%20AI/render.yaml) configures the FastAPI web service (`rootDir: backend`):
+[render.yaml](../render.yaml) configures the FastAPI web service (`rootDir: backend`):
 
 - **Runtime**: Python `3.12.10`
 - **Build Command**: `pip install -r requirements.txt`
@@ -120,7 +120,7 @@ Also back up the persistent evidence/report volume (`/var/data/uploads` on Rende
 
 ## 5. Frontend Deployment (Vercel)
 
-[frontend/vercel.json](file:///C:/Users/Hp/CARBONLEDGER%20AI/frontend/vercel.json) enables nested client-side SPA routing (`/(.*) -> /index.html`) and strict HTTP headers (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`).
+[frontend/vercel.json](../frontend/vercel.json) enables nested client-side SPA routing (`/(.*) -> /index.html`) and strict HTTP headers (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`).
 
 ### Manual Vercel Setup Steps
 1. Import this GitHub repository in Vercel and set **Root Directory** to `frontend`.
